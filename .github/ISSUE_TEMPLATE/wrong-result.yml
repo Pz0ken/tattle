@@ -1,0 +1,21 @@
+name: Wrong or missing result
+description: STALK said something that is not true, or missed an app
+body:
+  - type: markdown
+    attributes:
+      value: Please do not attach your whole report. It lists the names of your own tools.
+  - type: input
+    id: app
+    attributes: { label: Which app?, placeholder: "Cursor 2.4" }
+    validations: { required: true }
+  - type: textarea
+    id: said
+    attributes: { label: What did STALK say?, placeholder: "Copy the one line that is wrong, or write that the app is missing." }
+    validations: { required: true }
+  - type: textarea
+    id: truth
+    attributes: { label: What is true, and how can we see it?, placeholder: "The registry key, folder or setting that shows it." }
+    validations: { required: true }
+  - type: input
+    id: win
+    attributes: { label: Windows version, placeholder: "Windows 11 24H2" }
