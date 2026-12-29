@@ -190,6 +190,8 @@ layer FakeMac(readable: bool): Pc {
                 Permit { service: "kTCCServiceMicrophone", client: "com.anthropic.claudefordesktop", allowed: true, when: 5 },
                 Permit { service: "kTCCServiceCamera", client: "com.anthropic.claudefordesktop", allowed: false, when: 6 },
                 Permit { service: "kTCCServiceMicrophone", client: "com.anthropic.claudefordesktopper", allowed: true, when: 9 },
+                Permit { service: "kTCCServiceSystemPolicyAllFiles", client: "com.microsoft.autoupdate2", allowed: true, when: 9 },
+                Permit { service: "kTCCServiceMicrophone", client: "com.openai.codex", allowed: true, when: 9 },
             ])
         }
         .Some([Permit { service: "kTCCServiceAccessibility", client: "com.electron.wispr-flow", allowed: true }])

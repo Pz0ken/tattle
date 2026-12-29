@@ -40,8 +40,12 @@ if ($all.Count -lt 20) { Fail 'could not read the imports' }
 "  $($all -join ', ')"
 $net = @($all | Where-Object { $_ -match '^(socket|connect|connectx|bind|listen|accept|send|sendto|sendmsg|sendfile|recv|recvfrom|recvmsg|getaddrinfo|gethostby|getnameinfo|res_|dns_|DNSService|nw_|CFSocket|CFStream|CFHTTP|CFNetwork|NSURL)' })
 if ($net) { Fail "network functions in the program: $net" }
-$danger = @($all | Where-Object { $_ -match '^(posix_spawn|fork|vfork|exec|system$|popen|ptrace|task_for_pid|mach_vm_|CGEvent|IOHID|dlopen|dlsym|sqlite3_exec)' })
+$danger = @($all | Where-Object { $_ -match '^(posix_spawn|fork|vfork|exec|system$|popen|ptrace|task_for_pid|mach_vm_|CGEvent|IOHID|dlopen|sqlite3_exec)' })
 if ($danger) { Fail "functions in the program: $danger" }
+# dlsym finds a function by name while a program runs. It is in every Blood program, whose core uses it to measure
+# its own memory. So the names count too: no network function may be written anywhere in the file.
+$words = @(strings -a -arch all ./tattle | Where-Object { $_ -match '^_?(socket|connect|connectx|send|sendto|sendmsg|getaddrinfo|gethostbyname|dlopen|nw_\w+|CFSocket\w*|CFStream\w*|NSURL\w*)$' })
+if ($words) { Fail "network functions named in the program: $words" }
 } else {
 # 3. What the finished program asks Windows for. "blood" shares its code for closing files with network
 #    connections, so four small functions for that are in every Blood program: closesocket (3),
