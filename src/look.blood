@@ -17,9 +17,13 @@ priv struct Case { app: Known, here: bool = false, findings: Vec<Finding> = [], 
 /// The points are fixed for each kind of access and the same for every company.
 priv fn Case.add(mut c: Case, verb: str, pts: u64, what: str, more: str, fix: str) needs { std.sys.Env } {
     c.here = true
+    c.findings.push(Finding { verb: verb.clone(), pts, what: what.clone(), more: without_user(more), fix: fix.clone() })
+}
+
+/// Writes your user folder as ~, so a screenshot does not show your name.
+pub fn without_user(text: str) -> str needs { std.sys.Env } {
     let user = env("USERPROFILE")
-    let shown = if user.is_empty() { more.clone() } else { more.replace(user, "~") }
-    c.findings.push(Finding { verb: verb.clone(), pts, what: what.clone(), more: shown, fix: fix.clone() })
+    if user.is_empty() { text.clone() } else { text.replace(user, "~") }
 }
 
 pub fn look(step: str -> ()) -> Scan needs { Pc, std.sys.Fs, std.sys.Env } {

@@ -34,4 +34,4 @@ jobs:
       - name: It writes the report
         run: |
           .\tattle.exe --demo --no-open
-          if (-not (Select-String .\tattle-report.html -SimpleMatch '"name":"Claude Desktop"' -Quiet)) { throw 'The report has no data in it.' }
+          if (-not (Select-String -Path .\tattle-report.html -Pattern '"name":"Claude Desktop"' -SimpleMatch -Quiet)) { throw 'The report has no data in it.' }

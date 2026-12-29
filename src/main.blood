@@ -118,7 +118,7 @@ pub fn app(o: Options) -> Scan needs { Pc, Screen, std.sys.Stdio, std.sys.Fs, st
                 match try save(scan, "") {
                     .Ok(file) => {
                         Screen.open(file)
-                        s.note = "Saved $file"
+                        s.note = "Saved ${without_user(file)}"
                     },
                     .Err(_) => s.note = "Could not save the report here.",
                 }

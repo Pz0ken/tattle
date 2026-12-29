@@ -26,7 +26,7 @@ jobs:
       - name: The version is the same everywhere
         run: |
           $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          if ((.\tattle.exe --version) -ne $v -or -not (Select-String package.blood -SimpleMatch "version: `"$v`"" -Quiet)) { throw 'Versions differ.' }
+          if ((.\tattle.exe --version) -ne $v -or -not (Select-String -Path package.blood -Pattern "version: `"$v`"" -SimpleMatch -Quiet)) { throw 'Versions differ.' }
           "$((Get-FileHash tattle.exe -Algorithm SHA256).Hash.ToLower())  tattle.exe" | Tee-Object SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v3
         with: { subject-path: tattle.exe }
