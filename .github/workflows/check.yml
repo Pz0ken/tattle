@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: The script contains no network calls
         shell: powershell
@@ -31,7 +31,7 @@ jobs:
       - name: The report blocks the network
         shell: powershell
         run: |
-          if (-not (Select-String .\report.html -SimpleMatch "default-src 'none'")) { throw 'Content-Security-Policy is missing.' }
+          if (-not (Select-String -Path .\report.html -SimpleMatch -Pattern "default-src 'none'")) { throw 'Content-Security-Policy is missing.' }
 
       - name: It runs and returns valid findings
         shell: powershell
