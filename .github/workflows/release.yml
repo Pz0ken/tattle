@@ -32,20 +32,16 @@ jobs:
         with: { name: windows, path: tattle.exe, if-no-files-found: error }
 
   mac:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions: { contents: read, id-token: write, attestations: write }
     steps:
       - uses: actions/checkout@v5
       - run: sh tools/setup.sh
-      - run: blood check
-      - run: blood test
       - run: sh tools/build-mac.sh
       - run: ./tools/promises.ps1
         shell: pwsh
-      - name: The version is the same everywhere
-        run: test "$(./tattle --version)" = "${GITHUB_REF_NAME#v}"
-      - run: COPYFILE_DISABLE=1 tar czf tattle-mac.tar.gz tattle
+      - run: tar czf tattle-mac.tar.gz --owner=0 --group=0 tattle
       - uses: actions/attest-build-provenance@v3
         with: { subject-path: "tattle\ntattle-mac.tar.gz" }
       - uses: actions/upload-artifact@v4

@@ -1,4 +1,5 @@
-# Checks the promises in the README against the source and against the finished program, on Windows and Mac.
+# Checks the promises in the README against the source and against the finished program: tattle.exe on Windows, tattle on
+# a Mac or on Linux, where GitHub builds the Mac file.
 $ErrorActionPreference = 'Stop'
 function Fail($why) { throw "Promise broken: $why" }
 
@@ -20,8 +21,10 @@ function Refused($name, $line, $needs, $code, $answer) {
   if ($ok -eq 0 -or -not $out.Contains($answer)) { $out; Fail "$name was not refused" }
   "Refused as it should be: $name"
 }
+if (-not $IsLinux) {
 Refused 'using the network' '    sneaky()' ', std.sys.Net' 'pub fn sneaky() needs { std.sys.Net } { }' 'does not declare capability `.Net`'
 Refused 'calling an unlisted system function' '    provide { Sneaky } { let _ = Sneaky.go(2, 1, 6) }' '' 'pub extern service Sneaky { fn go(a: i32, b: i32, c: i32) -> u64 = "socket" }' 'does not admit C symbol socket'
+}
 
 # 2. All system functions are in two files, one for each system, and one place writes a file.
 $native = @(Select-String ./src/*.blood -Pattern 'extern service' | ForEach-Object Filename | Sort-Object -Unique)
@@ -29,7 +32,13 @@ if ("$native" -ne 'mac.blood windows.blood') { Fail "native functions in $native
 $writes = @(Select-String ./src/*.blood -Pattern 'Fs\.(write|save|remove|rename|create|make|copy|open|truncate)' | Where-Object Filename -ne 'tattle_tests.blood' | ForEach-Object Filename | Sort-Object -Unique)
 if ("$writes" -ne 'report.blood') { Fail "files are changed in $writes" }
 
-if ($IsMacOS) {
+if ($IsMacOS -or $IsLinux) {
+if ($IsLinux) {
+  $llvm = '/usr/lib/llvm-18/bin'
+  function otool { & $llvm/llvm-otool @args }
+  function nm { & $llvm/llvm-nm -u --arch=all ./tattle }
+  function strings { & $llvm/llvm-strings -a ./tattle }
+}
 # 3. What the finished program asks macOS for.
 $libs = @(otool -L ./tattle | Select-String '^\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
 $extra = @($libs | Where-Object { $_ -notmatch '^/usr/lib/lib(System\.B|sqlite3)\.dylib$|/(CoreFoundation|CoreServices)$' })

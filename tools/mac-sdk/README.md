@@ -1,0 +1,1 @@
+Lists of names, not code. They tell the linker which macOS functions TATTLE uses and which system library each one is in, so GitHub can build the Mac file on Linux. If TATTLE starts using a function that is not listed here, the build fails.

@@ -1,0 +1,1 @@
+{"CanonicalName":"macosx15.5","DisplayName":"macOS 15.5","Version":"15.5","MaximumDeploymentTarget":"15.5.99","SupportedTargets":{"macosx":{"Archs":["x86_64","arm64"],"LLVMTargetTripleVendor":"apple","LLVMTargetTripleSys":"macosx","LLVMTargetTripleEnvironment":""}}}
