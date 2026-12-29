@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.1
+
+- Chat logs are counted correctly. Codex packs its older logs, and 2.0.0 missed those. For Claude Code, 2.0.0 also counted small settings files that are not chats. Scores do not change
+- The note after saving a report shows `~` instead of your user name
+
 ## 2.0.0
 
 - Rewritten in Blood. One file, `tattle.exe`, under 1 MB. No PowerShell and no Node.js

@@ -417,6 +417,11 @@ priv fn no_ask(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
 // ------------------------------------------------------------------ keeps
 
 /// Counts chat logs and adds up their size. It never opens one.
+/// Codex packs its older logs as .jsonl.zst. Gemini CLI writes session-*.json. Other .json files there are settings.
+priv fn is_log(name: str) -> bool {
+    name.ends_with(".jsonl") || name.ends_with(".jsonl.zst") || (name.starts_with("session-") && name.ends_with(".json"))
+}
+
 priv fn logs(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
     let user = env("USERPROFILE")
     for c in mut cases {
@@ -430,7 +435,7 @@ priv fn logs(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
                 let path = "$dir\\${e.name}"
                 if e.kind is .Dir {
                     todo.push(path)
-                } else if e.name.ends_with(".jsonl") || e.name.ends_with(".json") {
+                } else if is_log(e.name) {
                     files += 1
                     bytes += (std.sys.Fs.lstat(path)?.len) catch { std.sys.IoError { .. } => 0 }
                 }

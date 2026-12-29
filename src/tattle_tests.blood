@@ -90,6 +90,9 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
     put("$home\\.claude\\projects\\one\\a.jsonl", "private words")?
     put("$home\\.claude\\projects\\one\\deeper\\b.jsonl", "private words")?
     put("$home\\.claude\\projects\\one\\notes.txt", "not a log")?
+    put("$home\\.claude\\projects\\one\\deeper\\agent.meta.json", "not a log")?
+    put("$home\\.codex\\sessions\\new.jsonl", "private words")?
+    put("$home\\.codex\\sessions\\old.jsonl.zst", "private words")?
     put("$home\\.codex\\config.toml", "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n[mcp_servers.docs]\n[mcp_servers.docs.env]\nKEY = \"sk-secret\"\n")?
     put("$home\\Roaming\\Claude\\claude_desktop_config.json", "{}")?
     put("$home\\Roaming\\Claude\\logs\\main.log", "x [umber-finch] worker forked y")?
@@ -124,6 +127,7 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
 
         let codex = app_named(s, "Codex")
         assert more(codex, "1 tool plugged in") == "docs"
+        assert points(codex, "2 chat logs on your disk") == 10
         assert points(codex, "Works with the sandbox off") == 20 && points(codex, "Never asks for approval") == 10
 
         let ext = app_named(s, "Page AI Helper in Chrome")

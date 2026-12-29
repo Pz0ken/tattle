@@ -1,7 +1,7 @@
 /// The options, and the loop that turns keys into screens.
 namespace tattle
 
-const VERSION: str = "2.0.0"
+const VERSION: str = "2.0.1"
 const HELP: str = r"tells on your AI apps. Read-only, Windows only.
 
   tattle                 Look, then show the result here
