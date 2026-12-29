@@ -90,7 +90,7 @@ Blood is young, and its makers call it pre-alpha. If something breaks, [tell us]
 | **Runs** | Running now, running with no window, starting with Windows |
 | **Umber Finch** | Traces of the hidden device check found in Claude Desktop in December 2026 |
 
-**Apps it knows:** Claude Desktop, Claude Code, ChatGPT, Codex, Copilot, Cursor, Windsurf, Antigravity, Gemini CLI, Perplexity, Orca, Ollama, LM Studio, Fireflies, Granola, Otter, and AI extensions in Chrome, Edge, Brave, Vivaldi and Chromium. Missing one? [It is one line](CONTRIBUTING.md#add-an-app).
+**Apps it knows:** Claude Desktop, Claude Code, ChatGPT, Codex, Copilot, Cursor, Windsurf, Antigravity, Gemini CLI, Perplexity, Orca, Ollama, LM Studio, Fireflies, Granola, Otter, Notion, Wispr Flow, OpenWhispr, Superwhisper, opencode, Goose, Kiro, Trae, Poe, Jan, Msty, and AI extensions in Chrome, Edge, Brave, Vivaldi and Chromium. Missing one? [It is one line](CONTRIBUTING.md#add-an-app).
 
 ## What the score means
 

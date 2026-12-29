@@ -1,4 +1,4 @@
-**2.0.1** counts chat logs correctly. Codex packs its older logs, and 2.0.0 missed those. Scores do not change.
+**2.1.0** finds 11 more apps, 27 in all: Notion, Wispr Flow, OpenWhispr, Superwhisper, opencode, Goose, Kiro, Trae, Poe, Jan, Msty. A permission now counts once for each app.
 
 TATTLE is now written in [Blood](https://github.com/anomalyco/blood). One small program does everything: it looks, shows the result in your terminal and writes the report.
 

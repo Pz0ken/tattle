@@ -8,6 +8,7 @@ layer FakePc: Pc {
     fn keys(path: str) -> Vec<str> {
         if path == r"$MODEL\Repository\Packages".replace("$MODEL", MODEL) { return ["Claude_1.2.3.0_x64__abc", "Contoso.OpenAI.ChatGPT_1.0_x64__abc"] }
         if path == "$PERMISSIONS\\microphone" { return ["Claude_abc", "NonPackaged"] }
+        if path == "$PERMISSIONS\\microphone\\NonPackaged" { return ["C:#Users#me#AppData#Local#WisprFlow#app-1.1#Wispr Flow.exe", "C:#Users#me#AppData#Local#WisprFlow#app-1.0#Wispr Flow.exe"] }
         if path == "$PERMISSIONS\\webcam" { return ["Claude_abc"] }
         if path == "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts" { return ["com.anthropic.claude_browser_extension"] }
         if path == "HKCU\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts" { return ["com.anthropic.claude_browser_extension"] }
@@ -22,6 +23,10 @@ layer FakePc: Pc {
         }
         // Ollama was switched off in Task Manager.
         if path == "$RUN\\Explorer\\StartupApproved\\Run" { return [RegValue { name: "claude", raw: [2, 0] }, RegValue { name: "Ollama", raw: [3, 0] }] }
+        // Two versions of one app, each with its own entry.
+        if path == "$PERMISSIONS\\microphone\\NonPackaged" { return [] }
+        if path == "$PERMISSIONS\\microphone\\NonPackaged\\C:#Users#me#AppData#Local#WisprFlow#app-1.0#Wispr Flow.exe" { return [RegValue { name: "LastUsedTimeStart", number: 5 }] }
+        if path == "$PERMISSIONS\\microphone\\NonPackaged\\C:#Users#me#AppData#Local#WisprFlow#app-1.1#Wispr Flow.exe" { return [RegValue { name: "LastUsedTimeStart", number: 6 }] }
         if path == "$PERMISSIONS\\microphone\\Claude_abc" { return [RegValue { name: "Value", text: "Allow" }, RegValue { name: "LastUsedTimeStart", number: 7 }] }
         if path == "$PERMISSIONS\\webcam\\Claude_abc" { return [RegValue { name: "Value", text: "Prompt" }] }
         if path == "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe" { return [RegValue { name: "", text: r"C:\Program Files\Google\Chrome\Application\chrome.exe" }] }
@@ -82,7 +87,7 @@ fn more(a: App, what: str) -> str {
 
 fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
     let home = folder.replace("/", "\\")
-    for d in [r".claude\projects\one\deeper", r".codex\sessions", r"Roaming\Claude\logs", r"Local\Google\Chrome\User Data\Default\Extensions\abc\1.0\_locales\en"] {
+    for d in [r".claude\projects\one\deeper", r".local\share\opencode", r".config\opencode", r".codex\sessions", r"Roaming\Claude\logs", r"Local\Google\Chrome\User Data\Default\Extensions\abc\1.0\_locales\en"] {
         std.sys.Fs.make_dir_all("$home\\$d")?
     }
     put("$home\\.claude.json", r#"{"mcpServers":{"github":{"env":{"KEY":"sk-secret"}}},"projects":{"C:/a":{"mcpServers":{"figma":{},"github":{}}},"C:/b":{}}}"#)?
@@ -93,6 +98,7 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
     put("$home\\.claude\\projects\\one\\deeper\\agent.meta.json", "not a log")?
     put("$home\\.codex\\sessions\\new.jsonl", "private words")?
     put("$home\\.codex\\sessions\\old.jsonl.zst", "private words")?
+    put("$home\\.config\\opencode\\opencode.json", r#"{"mcp":{"servers":{"maps":{"env":{"KEY":"sk-secret"}}}}}"#)?
     put("$home\\.codex\\config.toml", "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n[mcp_servers.docs]\n[mcp_servers.docs.env]\nKEY = \"sk-secret\"\n")?
     put("$home\\Roaming\\Claude\\claude_desktop_config.json", "{}")?
     put("$home\\Roaming\\Claude\\logs\\main.log", "x [umber-finch] worker forked y")?
@@ -124,6 +130,11 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
         assert more(code, "2 tools plugged in") == "github, figma"
         assert points(code, "Runs commands without asking") == 20
         assert more(code, "2 chat logs on your disk") == "0 KB in ~\\.claude\\projects, readable by any program you run"
+
+        // One permission counts once, with the latest use.
+        let wispr = app_named(s, "Wispr Flow")
+        assert wispr.score == 15 && more(wispr, "Your microphone") == "Last used day 6"
+        assert more(app_named(s, "opencode"), "1 tool plugged in") == "maps"
 
         let codex = app_named(s, "Codex")
         assert more(codex, "1 tool plugged in") == "docs"

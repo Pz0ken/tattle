@@ -15,7 +15,7 @@ pub struct Known {
     pub servers: str = ""
     /// Start of its name in the list of installed apps.
     pub installed: str = ""
-    /// Its folder in your user folder, and where it keeps chat logs.
+    /// A folder in your user folder that only the app itself makes, and where it keeps chat logs.
     pub folder: str = ""
     pub logs: str = ""
     /// A command line tool has no window, so "no window open" says nothing about it.
@@ -42,6 +42,17 @@ pub fn known_apps() -> Vec<Known> {
         Known { name: "Fireflies", by: "Fireflies.ai", path: r"\fireflies", servers: "fireflies", installed: "fireflies" },
         Known { name: "Granola", by: "Granola", path: r"\granola\", servers: "granola", installed: "granola" },
         Known { name: "Otter", by: "Otter.ai", path: r"\otter", servers: "otter", installed: "otter" },
+        Known { name: "Notion", by: "Notion", path: r"\programs\notion\", package: "notion", bridge: "com.notion.", servers: "notion", installed: "notion" },
+        Known { name: "Wispr Flow", by: "Wispr", path: r"\wisprflow\", servers: "wispr", installed: "wispr flow" },
+        Known { name: "OpenWhispr", by: "OpenWhispr", path: r"\openwhispr\", servers: "openwhispr", installed: "openwhispr" },
+        Known { name: "Superwhisper", by: "SuperUltra", path: r"\superwhisper", servers: "superwhisper", installed: "superwhisper" },
+        Known { name: "opencode", by: "Anomaly", path: r"\opencode.exe|\programs\opencode\", servers: "opencode", installed: "opencode", folder: r".local\share\opencode", command_line: true },
+        Known { name: "Goose", by: "Agentic AI Foundation", path: r"\programs\goose\|\goose-package\", servers: "goose", installed: "goose" },
+        Known { name: "Kiro", by: "Amazon", path: r"\programs\kiro\|\program files\kiro\", servers: "kiro", installed: "kiro" },
+        Known { name: "Trae", by: "ByteDance", path: r"\programs\trae", servers: "trae|bytedance|byteoversea", installed: "trae" },
+        Known { name: "Poe", by: "Quora", path: r"\programs\poe\|\local\poe\", servers: "poe.com|quora", installed: "poe" },
+        Known { name: "Jan", by: "Jan", path: r"\programs\jan\|\local\jan\", servers: "jan.ai", installed: "jan" },
+        Known { name: "Msty", by: "CloudStack", path: r"\programs\msty", servers: "msty", installed: "msty" },
     ]
 }
 

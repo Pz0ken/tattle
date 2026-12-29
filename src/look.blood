@@ -209,20 +209,27 @@ priv fn permissions(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
     ]
     for kind in kinds {
         let root = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\${kind.key}"
-        for place in [root.clone(), "$root\\NonPackaged"] {
-            for k in Pc.keys(place) {
-                let id = low(k.replace("#", "\\"))
-                for c in mut cases {
+        let places: Vec<str> = [root.clone(), "$root\\NonPackaged"]
+        for c in mut cases {
+            // Some apps get a new folder, and a new entry here, with every update. They count once, with the latest use.
+            let allowed = false
+            let latest: u64 = 0
+            for place in places {
+                for k in Pc.keys(place) {
+                    let id = low(k.replace("#", "\\"))
                     if !has(id, c.app.path) && !from_package(id, c.app) { continue }
                     let v = Pc.values("$place\\$k")
-                    let used = if value(v, "LastUsedTimeStart") is .Some(x) && x.number > 0 { Pc.when(x.number) } else { "" }
+                    let used: u64 = if value(v, "LastUsedTimeStart") is .Some(x) { x.number } else { 0 }
                     let answer = text_value(v, "Value")
                     // "Prompt" means it still has to ask you.
-                    if answer == "Deny" || (answer != "Allow" && used.is_empty()) { continue }
-                    let more = if used.is_empty() { "Allowed, no use recorded" } else { "Last used $used" }
-                    c.add("SEES", kind.pts, "Your ${kind.name}", more, "Settings > Privacy & security > ${kind.title}")
+                    if answer == "Deny" || (answer != "Allow" && used == 0) { continue }
+                    allowed = true
+                    latest = std.num.max(latest, used)
                 }
             }
+            if !allowed { continue }
+            let more = if latest == 0 { "Allowed, no use recorded" } else { "Last used ${Pc.when(latest)}" }
+            c.add("SEES", kind.pts, "Your ${kind.name}", more, "Settings > Privacy & security > ${kind.title}")
         }
     }
 }
@@ -304,6 +311,8 @@ priv fn tools(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
             "Gemini CLI" => tools_in("$user\\.gemini\\settings.json"),
             "Windsurf" => tools_in("$user\\.codeium\\windsurf\\mcp_config.json"),
             "Antigravity" => tools_in("$user\\.gemini\\antigravity\\mcp_config.json"),
+            "Kiro" => tools_in("$user\\.kiro\\settings\\mcp.json"),
+            "opencode" => opencode_tools("$user\\.config\\opencode\\opencode.json"),
             _ => [],
         }
         if names.is_empty() || !c.here { continue }
@@ -316,6 +325,19 @@ priv fn tools_in(path: str) -> Vec<str> needs { std.sys.Fs } {
     let out: Vec<str> = []
     tool_names(settings(path), mut out)
     out
+}
+
+/// opencode keeps them under "mcp", and newer versions under "servers" inside that.
+priv fn opencode_tools(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let _ = try add_opencode_tools(settings(path), mut out)
+    out
+}
+priv fn add_opencode_tools(json: str, mut out: Vec<str>) fails { std.json.Bad } {
+    if std.json.Cursor.new(json).opt_field("mcp")? is .Some(found) {
+        let servers = found.opt_field("servers")? ?? found
+        while servers.next_field()? is .Some(f) { add_once(mut out, f.key_str()?) }
+    }
 }
 
 /// Adds the names under "mcpServers". Only the names: what is inside may hold your keys.

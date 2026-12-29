@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- Finds 11 more apps, 27 in all: Notion, Wispr Flow, OpenWhispr, Superwhisper, opencode, Goose, Kiro, Trae, Poe, Jan, Msty
+- A permission counts once for each app. Apps that install every update in a new folder were counted once per version
+- Reads which tools are plugged into opencode and Kiro
+
 ## 2.0.1
 
 - Chat logs are counted correctly. Codex packs its older logs, and 2.0.0 missed those. For Claude Code, 2.0.0 also counted small settings files that are not chats. Scores do not change
