@@ -71,16 +71,15 @@ You should not run a stranger's program because they said it is safe. Start with
 
 ### Check the file you downloaded
 
-`tattle.exe` has no code-signing certificate, so Windows may warn you the first time. That warning means "we do not know who made this", not "we found something". Here is how to find out for yourself, the easiest first:
+`tattle.exe` has no code-signing certificate, so Windows may warn you the first time. That warning means "we do not know who made this", not "we found something". Here is how to find out for yourself:
 
-1. **Have it scanned.** Drop the file on [virustotal.com](https://www.virustotal.com/gui/home/upload). It runs it past about 70 virus scanners.
-2. **Check that it came from this code.** We do not build the file on our own computers. [GitHub does](.github/workflows/release.yml), in public, and signs a record of which commit it came from. With [GitHub's command line tool](https://cli.github.com), this checks yours:
+1. **Check that it came from this code.** We do not build the file on our own computers. [GitHub does](.github/workflows/release.yml), in public, and signs a record of which commit it came from. With [GitHub's command line tool](https://cli.github.com), this checks yours:
    ```
    gh attestation verify tattle.exe --repo Pz0ken/tattle
    ```
    On a Mac, use `tattle` instead of `tattle.exe`. If one byte was changed, it fails.
-3. **Run it where it can do no harm.** Turn off your Wi-Fi, or use [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/), a throwaway Windows inside Windows Pro.
-4. **Skip our file.** [Build it yourself](CONTRIBUTING.md#build-it) from the code you just read.
+2. **Run it where it can do no harm.** Turn off your Wi-Fi, or use [Windows Sandbox](https://learn.microsoft.com/windows/security/application-security/application-isolation/windows-sandbox/), a throwaway Windows inside Windows Pro.
+3. **Skip our file.** [Build it yourself](CONTRIBUTING.md#build-it) from the code you just read.
 
 **One thing you will find if you look inside the exe:** four functions from Windows' network library: `closesocket`, `ioctlsocket`, `setsockopt` and `WSAGetLastError`. Blood uses the same code to close files and connections, so they come with it. None of them can open a connection or send anything, and the build fails if a fifth one shows up.
 
