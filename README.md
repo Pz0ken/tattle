@@ -12,6 +12,7 @@ One small program, written in <a href="https://github.com/anomalyco/blood">Blood
 [![written in Blood](https://img.shields.io/badge/written_in-Blood-e5362a?labelColor=0d1a12)](src)
 [![dependencies](https://img.shields.io/badge/dependencies-0-2fc35c?labelColor=0d1a12)](package.blood)
 [![license](https://img.shields.io/badge/license-MIT-2fc35c?labelColor=0d1a12)](LICENSE)
+[![BloodPkg](https://bloodpkg.org/badge/pz0ken/tattle.svg)](https://bloodpkg.org/pkg/pz0ken/tattle/)
 
 [Run it](#run-it) · [Check it yourself](#dont-trust-it-check-it) · [Why Blood](#why-blood) · [What it checks](#what-it-checks) · [Limits](#what-it-cannot-tell-you) · [Contribute](CONTRIBUTING.md)
 
