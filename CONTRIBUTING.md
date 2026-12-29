@@ -2,7 +2,7 @@
 
 ## Add an app
 
-Most apps are one line in the `$Apps` table at the top of `stalk.ps1`:
+Most apps are one line in the `$Apps` table at the top of `tattle.ps1`:
 
 ```powershell
 @{ n='App name'; by='Company'; kind='app'; rx='\\Programs\\AppFolder\\'; un='^App name'; home='their-domain' }
@@ -17,7 +17,7 @@ Most apps are one line in the `$Apps` table at the top of `stalk.ps1`:
 | `home` | Matches the servers it owns |
 | `logs` | Folder where it keeps chat logs |
 
-Run `powershell -ExecutionPolicy Bypass -File .\stalk.ps1 -Json` with the app installed, and paste its part of the output in your pull request.
+Run `powershell -ExecutionPolicy Bypass -File .\tattle.ps1 -Json` with the app installed, and paste its part of the output in your pull request.
 
 ## Rules that do not bend
 

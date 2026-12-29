@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="docs/card.png" alt="STALK. Eyes on green stalks, one per AI app. The taller the stalk, the more the app can reach." width="860">
+<img src="docs/card.png" alt="TATTLE. Eyes on green stalks, one per AI app. The taller the stalk, the more the app can reach." width="860">
 
-<h3>See what your AI apps can see.</h3>
+<h3>It tells on your AI apps.</h3>
 
 A read-only scanner for the AI apps on your Windows PC.<br>
 One script. No install, no admin rights, no network calls.
 
-[![check](https://github.com/Pz0ken/stalk/actions/workflows/check.yml/badge.svg)](https://github.com/Pz0ken/stalk/actions/workflows/check.yml)
-[![release](https://img.shields.io/github/v/release/Pz0ken/stalk?color=2fc35c&labelColor=0d1a12)](https://github.com/Pz0ken/stalk/releases/latest)
+[![check](https://github.com/Pz0ken/tattle/actions/workflows/check.yml/badge.svg)](https://github.com/Pz0ken/tattle/actions/workflows/check.yml)
+[![release](https://img.shields.io/github/v/release/Pz0ken/tattle?color=2fc35c&labelColor=0d1a12)](https://github.com/Pz0ken/tattle/releases/latest)
 [![license](https://img.shields.io/badge/license-MIT-2fc35c?labelColor=0d1a12)](LICENSE)
-[![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-2fc35c?labelColor=0d1a12)](stalk.ps1)
+[![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-2fc35c?labelColor=0d1a12)](tattle.ps1)
 
 [Run it](#run-it) · [Check it yourself](#dont-trust-it-check-it) · [What it checks](#what-it-checks) · [Limits](#what-it-cannot-tell-you) · [Contribute](CONTRIBUTING.md)
 
@@ -18,9 +18,9 @@ One script. No install, no admin rights, no network calls.
 
 ---
 
-AI apps ask for a lot: your mic, your browser, your files, a place in your startup list. Those permissions are spread over a dozen settings pages and config files. STALK reads them all and puts them on one page.
+AI apps ask for a lot: your mic, your browser, your files, a place in your startup list. Those permissions are spread over a dozen settings pages and config files. TATTLE reads them all and tells you on one page.
 
-![The report page. The eyes follow your cursor.](docs/stalk.gif)
+![The report page. The eyes follow your cursor.](docs/tattle.gif)
 
 Each line says what an app can reach, how many points that costs, and how to turn it off.
 
@@ -30,12 +30,12 @@ Each line says what an app can reach, how many points that costs, and how to tur
 
 ## Run it
 
-1. Download the ZIP from the [latest release](https://github.com/Pz0ken/stalk/releases/latest) and unzip it.
-2. Read [`stalk.ps1`](stalk.ps1). It is about 260 lines, with comments. [`report.html`](report.html) is the page your results go into.
+1. Download the ZIP from the [latest release](https://github.com/Pz0ken/tattle/releases/latest) and unzip it.
+2. Read [`tattle.ps1`](tattle.ps1). It is about 260 lines, with comments. [`report.html`](report.html) is the page your results go into.
 3. Open PowerShell in that folder and run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\stalk.ps1
+powershell -ExecutionPolicy Bypass -File .\tattle.ps1
 ```
 
 It takes about ten seconds and opens a report in your browser.
@@ -53,13 +53,13 @@ You should not run a stranger's script because they said it is safe.
 | Promise | How to check |
 |---|---|
 | **No network calls** | The search below prints nothing |
-| **Writes one file** | Search the script for `WriteAllText`. There is one, for `stalk-report.html` |
+| **Writes one file** | Search the script for `WriteAllText`. There is one, for `tattle-report.html` |
 | **The report cannot phone home** | Its `Content-Security-Policy` blocks every network request |
 | **Never opens your chats** | It counts the log files and adds up their size |
 | **Still true today** | [Every change is tested](.github/workflows/check.yml) on a clean Windows machine. If a promise breaks, the build fails |
 
 ```powershell
-Select-String .\stalk.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|WebClient|HttpClient|Sockets|https?://'
+Select-String .\tattle.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|WebClient|HttpClient|Sockets|https?://'
 ```
 
 Not comfortable yet? Turn off your Wi-Fi first. Everything except the live connections still works.

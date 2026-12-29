@@ -1,5 +1,5 @@
 name: Wrong or missing result
-description: STALK said something that is not true, or missed an app
+description: TATTLE said something that is not true, or missed an app
 body:
   - type: markdown
     attributes:
@@ -10,7 +10,7 @@ body:
     validations: { required: true }
   - type: textarea
     id: said
-    attributes: { label: What did STALK say?, placeholder: "Copy the one line that is wrong, or write that the app is missing." }
+    attributes: { label: What did TATTLE say?, placeholder: "Copy the one line that is wrong, or write that the app is missing." }
     validations: { required: true }
   - type: textarea
     id: truth

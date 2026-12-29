@@ -5,7 +5,7 @@
 <!-- This line stops the page from loading or sending anything over the network. Fonts come from the folder next to it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src file:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>STALK report</title>
+<title>TATTLE report</title>
 <style>
 @font-face{font-family:Anybody;src:url(fonts/anybody-latin.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%}
 @font-face{font-family:Onest;src:url(fonts/onest-latin.woff2) format("woff2");font-weight:100 900}
@@ -79,7 +79,7 @@ footer{background:var(--skin);margin-top:40px;border-top:4px solid var(--ink)}
 </head>
 <body>
 <div class="hero" id="hero">
-  <header><span class="logo">STALK</span><span class="date" id="date"></span><button id="save">Save a card to share</button></header>
+  <header><span class="logo">TATTLE</span><span class="date" id="date"></span><button id="save">Save a card to share</button></header>
   <div class="say" id="say"><h1 id="h"></h1><p class="sub" id="sub"></p></div>
   <svg id="stage" aria-hidden="true"></svg>
   <nav class="ground" id="ground" aria-label="Apps found, by score"></nav>
@@ -101,7 +101,7 @@ const short = n => n.length > 26 ? n.slice(0, 25).trim() + '\u2026' : n;
 
 $('date').textContent = D.made;
 $('h').textContent = !top1 ? 'No AI apps found here.' : top1.score ? short(top1.name) + ' can see the most.' : 'Your AI apps are asleep.';
-$('sub').textContent = top1 ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this PC. The taller the stalk, the more it has access to.` : 'STALK checked for ' + D.checked.join(', ') + '.';
+$('sub').textContent = top1 ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this PC. The taller the stalk, the more it has access to.` : 'TATTLE checked for ' + D.checked.join(', ') + '.';
 
 // ---- Drawing. An eye opens wider the more its app can reach: 0 sleeps, 50 and up turns red.
 let uid = 0;
@@ -185,7 +185,7 @@ async function card() {
   const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await im.decode();
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W * K; c.height = H * K; g.drawImage(im, 0, 0); g.scale(K, K);
   const text = (t, x, y, size, w, col, al, wide) => { g.font = `${w} ${size}px ${wide ? 'Onest,"Segoe UI",sans-serif' : 'Anybody,"Arial Narrow",sans-serif'}`; if ('fontStretch' in g) g.fontStretch = wide ? 'normal' : 'condensed'; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); return g.measureText(t).width; };
-  text('STALK', 38, 142, 138, 900, INK); text('What my AI apps can see', 42, 186, 27, 600, '#4f5f55', 'left', 1);
+  text('TATTLE', 38, 142, 138, 900, INK); text('What my AI apps can see', 42, 186, 27, 600, '#4f5f55', 'left', 1);
   S.forEach((a, i) => {
     text(a.score, colX(i), G + 46, 38, 850, INK, 'center');
     const words = short(a.name).split(' '), lines = ['']; g.font = '600 15.5px Onest,"Segoe UI",sans-serif'; if ('fontStretch' in g) g.fontStretch = 'normal';
@@ -197,7 +197,7 @@ async function card() {
 $('save').hidden = !top1;
 $('save').onclick = async () => {
   const b = $('save'), was = b.textContent;
-  try { const a = el('a'); a.href = URL.createObjectURL(await card()); a.download = 'stalk-card.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); b.textContent = 'Saved to Downloads'; }
+  try { const a = el('a'); a.href = URL.createObjectURL(await card()); a.download = 'tattle-card.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); b.textContent = 'Saved to Downloads'; }
   catch { b.textContent = 'Could not save. Take a screenshot.'; }
   setTimeout(() => b.textContent = was, 2600);
 };

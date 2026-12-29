@@ -19,13 +19,13 @@ jobs:
       - name: The script contains no network calls
         shell: powershell
         run: |
-          $hits = Select-String .\stalk.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|WebClient|HttpClient|WebRequest|Sockets|Start-BitsTransfer|Resolve-DnsName|https?://'
+          $hits = Select-String .\tattle.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|WebClient|HttpClient|WebRequest|Sockets|Start-BitsTransfer|Resolve-DnsName|https?://'
           if ($hits) { $hits; throw 'Found something that could use the network.' }
 
       - name: The script writes one file and deletes nothing
         shell: powershell
         run: |
-          $writes = @(Select-String .\stalk.ps1 -Pattern 'WriteAll|Out-File|Set-Content|Add-Content|New-Item|Set-ItemProperty|Remove-|Stop-Process')
+          $writes = @(Select-String .\tattle.ps1 -Pattern 'WriteAll|Out-File|Set-Content|Add-Content|New-Item|Set-ItemProperty|Remove-|Stop-Process')
           if ($writes.Count -ne 1) { $writes; throw "Expected 1 write, found $($writes.Count)." }
 
       - name: The report blocks the network
@@ -36,7 +36,7 @@ jobs:
       - name: It runs and returns valid findings
         shell: powershell
         run: |
-          $d = powershell -NoProfile -ExecutionPolicy Bypass -File .\stalk.ps1 -Json | ConvertFrom-Json
+          $d = powershell -NoProfile -ExecutionPolicy Bypass -File .\tattle.ps1 -Json | ConvertFrom-Json
           if (-not $d.made) { throw 'No findings object.' }
           "Apps found: $(@($d.apps).Count)"
           @($d.apps) | ForEach-Object { "{0,3}  {1}" -f $_.score, $_.name }
@@ -44,6 +44,6 @@ jobs:
       - name: It writes the report
         shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\stalk.ps1 -NoOpen
-          $r = Get-Item .\stalk-report.html
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\tattle.ps1 -NoOpen
+          $r = Get-Item .\tattle-report.html
           if ($r.Length -le (Get-Item .\report.html).Length) { throw 'The report has no data in it.' }

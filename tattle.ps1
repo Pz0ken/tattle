@@ -1,14 +1,14 @@
 <#
-  STALK - see what your AI apps can see. (Windows)
+  TATTLE - tells on your AI apps. (Windows)
 
   READ THIS FIRST. It is short on purpose.
     - Read-only. It looks at registry keys, config files, processes and open connections.
-    - It writes ONE file: stalk-report.html, next to this script (or where -Out says).
+    - It writes ONE file: tattle-report.html, next to this script (or where -Out says).
     - It makes no network requests. The report blocks them too (see its Content-Security-Policy).
     - It needs no admin rights and installs nothing.
     - It never prints your keys, chats or prompts. It counts chat logs; it does not open them.
 
-  Run:   powershell -ExecutionPolicy Bypass -File .\stalk.ps1
+  Run:   powershell -ExecutionPolicy Bypass -File .\tattle.ps1
   JSON:  add -Json to print the raw findings and write nothing.
 #>
 param([string]$Out, [switch]$NoOpen, [switch]$Json)
@@ -66,7 +66,7 @@ function Owner($ip) {
 }
 function App($name) { $Apps | Where-Object { $_.n -eq $name } }
 
-if (-not $Json) { Write-Host "`n  STALK" -ForegroundColor Green -NoNewline; Write-Host "  who's watching your PC?`n" }
+if (-not $Json) { Write-Host "`n  TATTLE" -ForegroundColor Green -NoNewline; Write-Host "  tells on your AI apps`n" }
 
 # ---------------------------------------------------------------- 3. installed
 Step 'installed apps'
@@ -257,8 +257,8 @@ foreach ($a in $found) {
   Write-Host $a.name
 }
 $page = Join-Path $PSScriptRoot 'report.html'
-if (-not (Test-Path $page)) { Write-Host "`n  report.html is missing. Keep it next to stalk.ps1.`n"; return }
-if (-not $Out) { $Out = Join-Path $PSScriptRoot 'stalk-report.html' }
+if (-not (Test-Path $page)) { Write-Host "`n  report.html is missing. Keep it next to tattle.ps1.`n"; return }
+if (-not $Out) { $Out = Join-Path $PSScriptRoot 'tattle-report.html' }
 [IO.File]::WriteAllText($Out, [IO.File]::ReadAllText($page).Replace('/*DATA*/null', $jsonText))
 Write-Host "`n  Report: $Out`n"
 if (-not $NoOpen) { Start-Process $Out }
