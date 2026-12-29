@@ -4,3 +4,5 @@
 *.png binary
 *.gif binary
 src/fonts.blood linguist-generated=true
+# GitHub does not know Blood yet. Without this it would call the project PowerShell, after two build scripts.
+tools/*.ps1 linguist-detectable=false
