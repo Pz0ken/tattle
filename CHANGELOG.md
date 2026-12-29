@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0
+
+- Runs on a Mac: macOS 14.4 or newer, Apple and Intel chips. The same checks and the same points. [What a Mac keeps to itself](README.md#what-it-cannot-tell-you)
+- Results on Windows do not change
+
 ## 2.1.0
 
 - Finds 11 more apps, 27 in all: Notion, Wispr Flow, OpenWhispr, Superwhisper, opencode, Goose, Kiro, Trae, Poe, Jan, Msty

@@ -1,21 +1,20 @@
 name: release
 
-# A tag like v2.0.0 builds tattle.exe here, in public, and signs a record that says which commit it came from.
+# A tag like v2.0.0 builds TATTLE here, in public, and signs a record that says which commit each file came from.
 # Check a download with:  gh attestation verify tattle.exe --repo Pz0ken/tattle
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
-  release:
+  windows:
     runs-on: windows-latest
     timeout-minutes: 15
-    env: { GH_TOKEN: '${{ github.token }}', BLOOD_CPU: generic }
+    permissions: { contents: read, id-token: write, attestations: write }
+    env: { BLOOD_CPU: generic }
     steps:
       - uses: actions/checkout@v5
       - run: .\tools\setup.ps1
@@ -27,7 +26,41 @@ jobs:
         run: |
           $v = $env:GITHUB_REF_NAME.TrimStart('v')
           if ((.\tattle.exe --version) -ne $v -or -not (Select-String -Path package.blood -Pattern "version: `"$v`"" -SimpleMatch -Quiet)) { throw 'Versions differ.' }
-          "$((Get-FileHash tattle.exe -Algorithm SHA256).Hash.ToLower())  tattle.exe" | Tee-Object SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v3
         with: { subject-path: tattle.exe }
-      - run: gh release create $env:GITHUB_REF_NAME tattle.exe SHA256SUMS.txt --title "TATTLE $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file .github/release-notes.md --verify-tag
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: tattle.exe, if-no-files-found: error }
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions: { contents: read, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh tools/setup.sh
+      - run: blood check
+      - run: blood test
+      - run: sh tools/build-mac.sh
+      - run: ./tools/promises.ps1
+        shell: pwsh
+      - name: The version is the same everywhere
+        run: test "$(./tattle --version)" = "${GITHUB_REF_NAME#v}"
+      - run: COPYFILE_DISABLE=1 tar czf tattle-mac.tar.gz tattle
+      - uses: actions/attest-build-provenance@v3
+        with: { subject-path: "tattle\ntattle-mac.tar.gz" }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: tattle-mac.tar.gz, if-no-files-found: error }
+
+  publish:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { path: out, merge-multiple: true }
+      - run: |
+          cd out && sha256sum tattle.exe tattle-mac.tar.gz | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" tattle.exe tattle-mac.tar.gz SHA256SUMS.txt --title "TATTLE ${GITHUB_REF_NAME#v}" --notes-file ../.github/release-notes.md --verify-tag

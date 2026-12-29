@@ -1,6 +1,6 @@
 name: check
 
-# Proves the promises in the README on a clean Windows machine, on every change.
+# Proves the promises in the README on a clean Windows machine and a clean Mac, on every change.
 on:
   push:
     branches: [main]
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   tattle:
-    name: TATTLE keeps its promises
+    name: TATTLE keeps its promises on Windows
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -35,3 +35,26 @@ jobs:
         run: |
           .\tattle.exe --demo --no-open
           if (-not (Select-String -Path .\tattle-report.html -Pattern '"name":"Claude Desktop"' -SimpleMatch -Quiet)) { throw 'The report has no data in it.' }
+
+  mac:
+    name: TATTLE keeps its promises on a Mac
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the Blood compiler
+        run: sh tools/setup.sh
+      - run: blood check
+      - run: blood test
+      - run: sh tools/build-mac.sh
+      - name: No network, one written file, nothing hidden
+        run: ./tools/promises.ps1
+        shell: pwsh
+      - name: It runs and finds a made-up Claude Code
+        run: |
+          mkdir -p ~/.claude/projects/one ~/Library/LaunchAgents
+          echo '{}' > ~/.claude/projects/one/a.jsonl
+          ./tattle --json | tee found.json | head -c 1500
+          python3 -c "import json; d = json.load(open('found.json')); assert d['made'] and [a for a in d['apps'] if a['name'] == 'Claude Code'], 'No findings.'"
+      - name: It writes the report
+        run: ./tattle --demo --no-open && grep -q '"name":"Claude Desktop"' tattle-report.html

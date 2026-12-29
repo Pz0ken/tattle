@@ -3,3 +3,7 @@
 tattle-report.html
 tattle-card.png
 .blood/
+/tattle
+/tattle-arm64
+/tattle-x64
+/*.tar.gz

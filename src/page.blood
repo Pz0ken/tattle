@@ -88,9 +88,9 @@ footer{background:var(--skin);margin-top:40px;border-top:4px solid var(--ink)}
 </div>
 <main><section class="umber" id="umber"></section><div id="apps"></div></main>
 <footer><div class="notes">
-  <div><h2>What the number means</h2>How much access an app has on this PC, from 0 to 100. It adds up the points on the right. The same access costs every company the same points. It is not proof that anyone is spying.</div>
-  <div><h2>What this cannot see</h2>What is inside encrypted traffic, or what a company does with your data on its servers. Most Windows apps can also read any file your account can, without asking.</div>
-  <div><h2>Where this report went</h2>Nowhere. It is a file on your PC, and this page is blocked from using the network.<span id="nf"></span></div>
+  <div><h2>What the number means</h2>How much access an app has on this computer, from 0 to 100. It adds up the points on the right. The same access costs every company the same points. It is not proof that anyone is spying.</div>
+  <div><h2>What this cannot see</h2>What is inside encrypted traffic, or what a company does with your data on its servers. Most apps can also read any file your account can, without asking.</div>
+  <div><h2>Where this report went</h2>Nowhere. It is a file on your computer, and this page is blocked from using the network.<span id="nf"></span></div>
 </div></footer>
 <!-- Your results. Everything below this line is the same in every report. -->
 <script>const TATTLE_DATA = /*DATA*/null;</script>
@@ -194,7 +194,7 @@ const top = D.apps[0];
 $('date').textContent = D.made;
 $('h').textContent = headline(D, short);
 $('sub').textContent = top
-  ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this PC. The taller the stalk, the more it has access to.`
+  ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this computer. The taller the stalk, the more it has access to.`
   : `TATTLE checked for ${D.checked.join(', ')}.`;
 
 // ---- The eyes at the top
@@ -233,8 +233,8 @@ addEventListener('pointermove', e => {
 const FINCH = {
   0: ['No trace of Umber Finch', 'Claude Desktop is here, but we found no record of its hidden device check. Old logs get deleted, so this is a good sign, not proof.'],
   1: ['Umber Finch was switched on for you', 'Claude Desktop saved a record of its hidden device check, but nothing shows that it started.'],
-  2: ['Umber Finch started on this PC', 'The hidden device check in Claude Desktop was unlocked and launched here.'],
-  3: ['Umber Finch ran on this PC', 'The hidden device check in Claude Desktop ran, and the server accepted its report.'],
+  2: ['Umber Finch started on this computer', 'The hidden device check in Claude Desktop was unlocked and launched here.'],
+  3: ['Umber Finch ran on this computer', 'The hidden device check in Claude Desktop ran, and the server accepted its report.'],
 };
 const finch = FINCH[D.umber];
 if (finch) {

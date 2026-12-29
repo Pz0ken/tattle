@@ -1,10 +1,12 @@
-/// The tests use a made-up PC: this layer answers instead of Windows.
+/// The tests use a made-up PC and a made-up Mac: these layers answer instead of the real one.
 namespace tattle
 
 const PERMISSIONS: str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
 const RUN: str = r"HKCU\Software\Microsoft\Windows\CurrentVersion"
 
 layer FakePc: Pc {
+    fn mac() -> bool { false }
+    fn permits(file: str) -> Option<Vec<Permit>> { let _ = file; .None }
     fn keys(path: str) -> Vec<str> {
         if path == r"$MODEL\Repository\Packages".replace("$MODEL", MODEL) { return ["Claude_1.2.3.0_x64__abc", "Contoso.OpenAI.ChatGPT_1.0_x64__abc"] }
         if path == "$PERMISSIONS\\microphone" { return ["Claude_abc", "NonPackaged"] }
@@ -118,11 +120,11 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
         assert more(desktop, "Your microphone") == "Last used day 7"
         assert points(desktop, "Your camera") == 0 // it still has to ask
         assert points(desktop, "A bridge into Chrome, Brave") == 15
-        assert more(desktop, "Set that bridge up for 1 browser you do not have") == "Not found on this PC: Brave"
+        assert more(desktop, "Set that bridge up for 1 browser you do not have") == "Not found on this computer: Brave"
         assert more(desktop, "3 open connections right now") == "160.79.104.10 (Anthropic), claude.ai, o1.ingest.sentry.io"
         assert more(desktop, "An analytics or crash-report service") == "o1.ingest.sentry.io"
         assert more(desktop, "Listening for other devices on your network") == "Port 8123"
-        assert points(desktop, "Umber Finch, the hidden device check, started on this PC") == 20
+        assert points(desktop, "Umber Finch, the hidden device check, started on this computer") == 20
         assert s.umber == 2
         assert desktop.score == 94
 
@@ -155,6 +157,7 @@ fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoE
     }
 }
 
+@target(os: "windows")
 test "a made-up PC gives exactly the right findings" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let dir = std.r#test.TempDir.new()?
@@ -162,6 +165,123 @@ test "a made-up PC gives exactly the right findings" {
         dir.close()?
         assert result is .Some(_)
     }
+}
+
+/// A made-up Mac. `readable` says if macOS lets TATTLE see the permission files.
+layer FakeMac(readable: bool): Pc {
+    fn mac() -> bool { true }
+    fn keys(path: str) -> Vec<str> { let _ = path; [] }
+    fn values(path: str) -> Vec<RegValue> { let _ = path; [] }
+    fn programs() -> Vec<Program> {
+        [
+            Program { id: 7, path: "/Applications/Claude.app/Contents/MacOS/Claude", memory: 300_000_000, window: true },
+            // Claude Desktop brings its own Claude Code.
+            Program { id: 8, path: "/Users/me/Library/Application Support/Claude/claude-code/2.1.0/claude.app/Contents/MacOS/claude", memory: 1_048_576, window: true },
+            Program { id: 9, path: "/System/Applications/Notes.app/Contents/MacOS/Notes", memory: 1, window: true },
+        ]
+    }
+    fn connections() -> Vec<Connection> { [Connection { program: 7, listening: false, local: "192.168.1.2", port: 1, remote: "160.79.104.10" }] }
+    fn known_names() -> Vec<KnownName> { [] }
+    fn scheduled_tasks() -> Vec<Startup> { [] }
+    fn permits(file: str) -> Option<Vec<Permit>> {
+        if !readable { return .None }
+        if file.starts_with("/Users/me/") {
+            return .Some([
+                Permit { service: "kTCCServiceMicrophone", client: "com.anthropic.claudefordesktop", allowed: true, when: 5 },
+                Permit { service: "kTCCServiceCamera", client: "com.anthropic.claudefordesktop", allowed: false, when: 6 },
+                Permit { service: "kTCCServiceMicrophone", client: "com.anthropic.claudefordesktopper", allowed: true, when: 9 },
+            ])
+        }
+        .Some([Permit { service: "kTCCServiceAccessibility", client: "com.electron.wispr-flow", allowed: true }])
+    }
+    fn when(time: u64) -> str { if time == 0 { "now" } else { "day $time" } }
+}
+
+fn made_up_mac(readable: bool) -> Scan needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let home = "/Users/me"
+    let support = "$home/Library/Application Support"
+    for d in [
+        "/Applications/Claude.app/Contents", "/Applications/Wispr Flow.app/Contents", "/Applications/Orca.app/Contents", "/Applications/Google Chrome.app",
+        "$support/Claude", "$home/Library/Logs/Claude", "$home/Library/LaunchAgents", "$home/.claude/projects/one", "$home/.cursor",
+        "$support/Google/Chrome/NativeMessagingHosts", "$support/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+        "$support/Google/Chrome/Default/Extensions/abc/1.0", "$home/Applications/Cursor.app/Contents",
+    ] { std.sys.Fs.make_dir_all(d)? }
+    put("/Applications/Claude.app/Contents/Info.plist", "<string>com.anthropic.claudefordesktop</string><key>NSMicrophoneUsageDescription</key><key>NSCameraUsageDescription</key>")?
+    put("/Applications/Wispr Flow.app/Contents/Info.plist", "<string>com.electron.wispr-flow</string>")?
+    // Another company's Orca.
+    put("/Applications/Orca.app/Contents/Info.plist", "<string>com.plotly.orca</string>")?
+    put("$home/Applications/Cursor.app/Contents/Info.plist", "<string>com.todesktop.230313mzl4w4u92</string>")?
+    put("$home/.cursor/mcp.json", r#"{"mcpServers":{"github":{"env":{"KEY":"sk-secret"}}}}"#)?
+    put("$home/.claude/projects/one/a.jsonl", "private words")?
+    put("$support/Claude/umber-finch-3.json", "{}")?
+    put("$home/Library/Logs/Claude/main.log", "x [umber-finch] worker forked y")?
+    put("$home/Library/LaunchAgents/com.example.claude.plist", "<string>/Applications/Claude.app/Contents/MacOS/Claude</string>")?
+    put("$home/Library/LaunchAgents/off.plist", "<key>Disabled</key>\n\t<true/><string>/Applications/Wispr Flow.app/x</string>")?
+    put("$support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_browser_extension.json", "{}")?
+    put("$support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.anthropic.claude_browser_extension.json", "{}")?
+    put("$support/Google/Chrome/Default/Extensions/abc/1.0/manifest.json", r#"{"name":"ChatGPT helper","permissions":["cookies"]}"#)?
+    provide { FakeMac(readable) } { look({ _ => () }) }
+}
+
+test "a made-up Mac gives exactly the right findings" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/me")])?) } {
+        let s = made_up_mac(true)?
+        let desktop = app_named(s, "Claude Desktop")
+        assert more(desktop, "Running right now") == "1 process, 286 MB of memory"
+        assert more(desktop, "Starts by itself") == "Launch item \"com.example.claude\""
+        assert more(desktop, "Your microphone") == "Allowed on day 5" && points(desktop, "Your camera") == 0
+        assert more(desktop, "Set that bridge up for 1 browser you do not have") == "Not found on this computer: Brave"
+        assert points(desktop, "A bridge into Chrome, Brave") == 15
+        assert more(desktop, "1 open connection right now") == "160.79.104.10 (Anthropic)"
+        assert points(desktop, "Umber Finch, the hidden device check, ran, and its report was accepted") == 25 && s.umber == 3
+        assert points(desktop, "Can ask for your microphone, camera") == 0
+
+        let code = app_named(s, "Claude Code")
+        assert more(code, "Running right now") == "1 process, 1 MB of memory"
+        assert more(code, "1 chat log on your disk") == "0 KB in ~/.claude/projects, readable by any program you run"
+
+        let wispr = app_named(s, "Wispr Flow")
+        assert points(wispr, "Can click and type in other apps") == 20 && points(wispr, "Starts by itself") == 0
+        assert more(app_named(s, "Cursor"), "1 tool plugged in") == "github"
+        assert app_named(s, "ChatGPT helper in Chrome").score == 10
+        assert s.checked.contains("Orca")
+        let json = std.json.encode(s)
+        assert !json.contains("sk-secret") && !json.contains("private words") && !json.contains("/Users/me")
+    }
+}
+
+test "without the permission files, TATTLE says what it could not see" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("HOME", "/Users/me")])?) } {
+        let desktop = app_named(made_up_mac(false)?, "Claude Desktop")
+        assert points(desktop, "Your microphone") == 0 && points(desktop, "Can ask for your microphone, camera") == 3
+    }
+}
+
+test "a Mac's record of a connection is read correctly" {
+    let b = Vec.filled<u8>(792, 0)
+    b[256] = 2
+    b[344] = 4
+    b[288] = 1
+    b[268] = 0x1f
+    b[269] = 0x90
+    for x in [(308u64, 160u8), (309, 79), (310, 104), (311, 10), (324, 192), (325, 168), (326, 1), (327, 2)] { b[x.0] = x.1 }
+    let c = mac_socket(7, b) ?? Connection { program: 0, listening: false, local: "", port: 0, remote: "" }
+    assert c.program == 7 && !c.listening && c.remote == "160.79.104.10" && c.local == "192.168.1.2" && c.port == 8080
+    b[288] = 2
+    b[344] = 1
+    let six = mac_socket(7, b) ?? Connection { program: 0, listening: false, local: "", port: 0, remote: "" }
+    assert six.listening && six.remote == "::a04f:680a"
+    b[344] = 0
+    assert mac_socket(7, b) is .None
+}
+
+test "keys from a Mac terminal" {
+    assert action(key_from(b"\x1b[A") ?? Key { code: 0, letter: 0 }) is .Scroll(d) && d == -1
+    assert action(key_from(b"\x1b[D") ?? Key { code: 0, letter: 0 }) is .Pick(d) && d == 1
+    assert action(key_from(b"\x1b") ?? Key { code: 0, letter: 0 }) is .Quit
+    assert action(key_from(b"\x03") ?? Key { code: 0, letter: 0 }) is .Quit
+    assert action(key_from(b"\r") ?? Key { code: 0, letter: 0 }) is .Report
+    assert key_from(b"\x1b[<0;1;1M") is .None && key_from(b"\xc3\xa9") is .None && key_from(b"") is .None
 }
 
 test "settings files with notes and extra commas still read" {

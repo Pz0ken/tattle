@@ -1,48 +1,6 @@
 /// Everything TATTLE asks Windows, in one file. It only reads.
 namespace tattle
 
-/// One value in a registry key. Text for strings, `number` for numbers, `raw` for the bytes.
-pub struct RegValue { pub name: str, pub text: str = "", pub number: u64 = 0, pub raw: Vec<u8> = [] }
-/// A running program. `window` is true when you can see one of its windows.
-pub struct Program { pub id: u32, pub path: str, pub memory: u64 = 0, pub window: bool = false }
-/// An open connection, or a port that waits for one.
-pub struct Connection { pub program: u32, pub listening: bool, pub local: str, pub port: u64, pub remote: str }
-/// An address and the name Windows looked up to get it.
-pub struct KnownName { pub address: str, pub name: str }
-/// Something that starts by itself.
-pub struct Startup { pub label: str, pub command: str }
-
-/// What TATTLE may ask about your PC. Tests use a made-up PC instead.
-pub service Pc {
-    fn keys(path: str) -> Vec<str>
-    fn values(path: str) -> Vec<RegValue>
-    fn programs() -> Vec<Program>
-    fn connections() -> Vec<Connection>
-    fn known_names() -> Vec<KnownName>
-    fn scheduled_tasks() -> Vec<Startup>
-    /// "29 Dec 2026, 14:05" in your time zone. 0 means now.
-    fn when(file_time: u64) -> str
-}
-
-/// How the terminal was set up before TATTLE, so it can be put back.
-@derive(Copy)
-pub struct Before { priv keys: u32, priv screen: u32, priv text: u32 }
-/// `code` is the number Windows gives the key, `letter` is what it types.
-@derive(Copy)
-pub struct Key { pub code: u32, pub letter: u32 }
-
-/// The terminal window, and opening the report in your browser.
-pub service Screen {
-    /// Switches the terminal to colours and single keys. None when it cannot do that.
-    fn start() -> Option<Before>
-    fn stop(before: Before)
-    /// Columns and rows.
-    fn size() -> (i64, i64)
-    /// The next key, or None after `wait` milliseconds or when the window changed size.
-    fn key(wait: u32) -> Option<Key>
-    fn open(file: str)
-}
-
 /// SYSTEMTIME.
 @derive(Copy) @repr(C)
 pub struct Clock { year: u16, month: u16, weekday: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 }
@@ -98,14 +56,16 @@ pub extern service Windows {
     priv fn to_local(zone: u64, utc: Clock, mut t: Clock) -> i32 = "SystemTimeToTzSpecificLocalTime"
 }
 
-pub layer Pc.Live: Pc needs { Windows, std.Unsafe } {
+pub layer Pc.Windows: Pc needs { Windows, std.Unsafe } {
+    fn mac() -> bool { false }
     fn keys(path: str) -> Vec<str> { reg_keys(path) }
     fn values(path: str) -> Vec<RegValue> { reg_values(path) }
     fn programs() -> Vec<Program> { list_programs() }
     fn connections() -> Vec<Connection> { list_connections() }
     fn known_names() -> Vec<KnownName> { list_names() }
     fn scheduled_tasks() -> Vec<Startup> { list_tasks() }
-    fn when(file_time: u64) -> str { clock_text(file_time) }
+    fn permits(file: str) -> Option<Vec<Permit>> { let _ = file; .None }
+    fn when(time: u64) -> str { clock_text(time) }
 }
 
 /// Text Windows gave us. Broken halves of a character make it empty instead of stopping the scan.
@@ -433,9 +393,9 @@ priv fn two(n: u16) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 // ------------------------------------------------------------------ the terminal
 
-pub layer Screen.Live: Screen needs { Windows, std.Unsafe } {
+pub layer Screen.Windows: Screen needs { Windows, std.Unsafe } {
     fn start() -> Option<Before> {
-        let before = Before { keys: 0, screen: 0, text: Windows.text_kind() }
+        let before = Before { text: Windows.text_kind() }
         if Windows.mode(std_handle(-10), mut before.keys) == 0 || Windows.mode(std_handle(-11), mut before.screen) == 0 { return .None }
         // Colour codes on, and no line break when a row is full.
         if Windows.set_mode(std_handle(-11), before.screen | 0x0004 | 0x0008) == 0 { return .None }

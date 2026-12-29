@@ -1,8 +1,8 @@
 /// The options, and the loop that turns keys into screens.
 namespace tattle
 
-const VERSION: str = "2.1.0"
-const HELP: str = r"tells on your AI apps. Read-only, Windows only.
+const VERSION: str = "2.2.0"
+const HELP: str = r"tells on your AI apps. Read-only, for Windows and Mac.
 
   tattle                 Look, then show the result here
   tattle --report        Look, then open the report page
@@ -17,7 +17,7 @@ const HELP: str = r"tells on your AI apps. Read-only, Windows only.
 
 pub struct Options { report: bool = false, open: bool = true, out: str = "", plain: bool = false, json: bool = false, demo: bool = false }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Tty, std.sys.Clock } fails { std.sys.IoError } {
     let o = Options {}
     let args = std.os.args()
     let i: u64 = 0
@@ -43,8 +43,12 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std
         }
         i += 1
     }
-    // Windows calls start here and nowhere else.
-    provide { std.Unsafe } { provide { Windows, Pc.Live, Screen.Live } { run(o)? } }
+    // Calls to the system start here and nowhere else.
+    if std.os.target() is .Windows {
+        provide { std.Unsafe } { provide { Windows, Pc.Windows, Screen.Windows } { run(o)? } }
+    } else {
+        provide { std.Unsafe } { provide { Mac, Pc.Mac, Screen.Mac } { run(o)? } }
+    }
 }
 
 /// The number a program hands back: 0 is fine, 1 is not.

@@ -1,0 +1,237 @@
+/// Everything TATTLE asks macOS, in one file. It only reads.
+namespace tattle
+
+@derive(Copy) @repr(C)
+pub struct Waiting { fd: i32, events: i16, back: i16 }
+
+pub extern service Mac {
+    @target(os: "macos")
+    priv fn process_ids(@ptr mut ids: [i32], size: i32) -> i32 = "proc_listallpids"
+    @target(os: "macos")
+    priv fn process_path(id: i32, @ptr mut path: [u8], size: u32) -> i32 = "proc_pidpath"
+    @target(os: "macos")
+    priv fn process_info(id: i32, kind: i32, arg: u64, @ptr mut out: [u8], size: i32) -> i32 = "proc_pidinfo"
+    @target(os: "macos")
+    priv fn process_socket(id: i32, fd: i32, kind: i32, @ptr mut out: [u8], size: i32) -> i32 = "proc_pidfdinfo"
+
+    @target(os: "macos")
+    priv fn db_open(@ptr file: [u8], mut db: u64, flags: i32, vfs: u64) -> i32 = "sqlite3_open_v2"
+    @target(os: "macos")
+    priv fn db_ask(db: u64, @ptr question: [u8], size: i32, mut rows: u64, rest: u64) -> i32 = "sqlite3_prepare_v2"
+    @target(os: "macos")
+    priv fn db_next(rows: u64) -> i32 = "sqlite3_step"
+    @target(os: "macos")
+    priv fn db_text(rows: u64, column: i32) -> u64 = "sqlite3_column_text"
+    @target(os: "macos")
+    priv fn db_number(rows: u64, column: i32) -> i64 = "sqlite3_column_int64"
+    @target(os: "macos")
+    priv fn db_done(rows: u64) -> i32 = "sqlite3_finalize"
+    @target(os: "macos")
+    priv fn db_close(db: u64) -> i32 = "sqlite3_close"
+
+    @target(os: "macos")
+    priv fn wait(mut on: Waiting, count: u32, ms: i32) -> i32 = "poll"
+    @target(os: "macos")
+    priv fn file_address(r: u64, @ptr path: [u8], size: i64, folder: bool) -> u64 = "CFURLCreateFromFileSystemRepresentation"
+    @target(os: "macos")
+    priv fn open_address(address: u64, r: u64) -> i32 = "LSOpenCFURLRef"
+    @target(os: "macos")
+    priv fn free(thing: u64) = "CFRelease"
+}
+
+pub layer Pc.Mac: Pc needs { Mac, std.Unsafe, std.sys.Clock } {
+    fn mac() -> bool { true }
+    fn keys(path: str) -> Vec<str> { let _ = path; [] }
+    fn values(path: str) -> Vec<RegValue> { let _ = path; [] }
+    fn programs() -> Vec<Program> { mac_programs() }
+    fn connections() -> Vec<Connection> { mac_connections() }
+    // macOS remembers names too, but only an administrator may read them.
+    fn known_names() -> Vec<KnownName> { [] }
+    fn scheduled_tasks() -> Vec<Startup> { [] }
+    fn permits(file: str) -> Option<Vec<Permit>> { mac_permits(file) }
+    fn when(time: u64) -> str { mac_clock(time) }
+}
+
+/// Text for a C function: UTF-8 with a zero at the end.
+priv fn c_text(s: str) -> Vec<u8> {
+    let out = std.bytes.of_str(s)
+    out.push(0)
+    out
+}
+
+// ------------------------------------------------------------------ programs
+
+priv fn mac_ids() -> Vec<i32> needs { Mac } {
+    let ids = Vec.filled<i32>(16384, 0)
+    if !(std.os.target() is .MacOs) { return [] }
+    let n = Mac.process_ids(mut ids, 65536)
+    if n <= 0 { return [] }
+    ids.truncate(std.num.min(n.to_u64(), ids.len()))
+    ids
+}
+
+priv fn mac_programs() -> Vec<Program> needs { Mac } {
+    let out: Vec<Program> = []
+    if !(std.os.target() is .MacOs) { return out }
+    let path = Vec.filled<u8>(4096, 0)
+    for id in mac_ids() {
+        let n = Mac.process_path(id, mut path, 4096)
+        if n <= 0 { continue }
+        // PROC_PIDTASKINFO. The memory in use is its second number.
+        let task = Vec.filled<u8>(96, 0)
+        let _ = Mac.process_info(id, 4, 0, mut task, 96)
+        // TATTLE does not know which programs show a window on a Mac, so it never says that one hides.
+        out.push(Program { id: id.to_u32(), path: std.text.from_utf8_lossy(path[0..n.to_u64()]), memory: number_at(task, 8, 8), window: true })
+    }
+    out
+}
+
+/// A number of `size` bytes, lowest byte first.
+pub fn number_at(b: [u8], at: u64, size: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..size { if at + i < b.len() { n = n | (b[at + i].to_u64() << (i * 8)) } }
+    n
+}
+
+// ------------------------------------------------------------------ connections
+
+/// What macOS says about one socket (struct socket_fdinfo). None unless it is an open TCP connection or a waiting port.
+pub fn mac_socket(program: u32, b: [u8]) -> Option<Connection> {
+    let state = number_at(b, 344, 4)
+    // 2 is TCP. State 1 waits for connections, state 4 has one.
+    if b.len() < 792 || number_at(b, 256, 4) != 2 || (state != 1 && state != 4) { return .None }
+    let four = (number_at(b, 288, 1) & 1) != 0
+    .Some(Connection {
+        program, listening: state == 1, port: (b[268].to_u64() << 8) | b[269].to_u64(),
+        remote: if four { ip4(number_at(b, 308, 4).to_u32()) } else { mac_ip6(b, 296) },
+        local: if four { ip4(number_at(b, 324, 4).to_u32()) } else { mac_ip6(b, 312) },
+    })
+}
+priv fn mac_ip6(b: [u8], at: u64) -> str {
+    ip6([number_at(b, at, 4).to_u32(), number_at(b, at + 4, 4).to_u32(), number_at(b, at + 8, 4).to_u32(), number_at(b, at + 12, 4).to_u32()])
+}
+
+priv fn mac_connections() -> Vec<Connection> needs { Mac } {
+    let out: Vec<Connection> = []
+    if !(std.os.target() is .MacOs) { return out }
+    let files = Vec.filled<u8>(262144, 0)
+    let socket = Vec.filled<u8>(792, 0)
+    for id in mac_ids() {
+        // PROC_PIDLISTFDS: the numbers of its open files. macOS answers for your own programs only.
+        let used = Mac.process_info(id, 1, 0, mut files, 262144)
+        if used <= 0 { continue }
+        for k in 0..used.to_u64() / 8 {
+            if number_at(files, k * 8 + 4, 4) != 2 { continue } // not a socket
+            if Mac.process_socket(id, number_at(files, k * 8, 4).to_i32(), 3, mut socket, 792) != 792 { continue }
+            if mac_socket(id.to_u32(), socket) is .Some(c) { out.push(c) }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ permissions
+
+/// Reads a permission file, which is a small SQLite database, with the SQLite that comes with macOS. Flag 1 is read-only.
+priv fn mac_permits(file: str) -> Option<Vec<Permit>> needs { Mac, std.Unsafe } {
+    if !(std.os.target() is .MacOs) { return .None }
+    let out: Vec<Permit> = []
+    let db: u64 = 0
+    let rows: u64 = 0
+    let ok = false
+    if Mac.db_open(c_text(file), mut db, 1, 0) == 0 {
+        if Mac.db_ask(db, c_text("SELECT service, client, auth_value, last_modified FROM access"), -1, mut rows, 0) == 0 {
+            while true {
+                let status = Mac.db_next(rows)
+                if status != 100 { // 100 is a row, 101 is the end
+                    ok = status == 101
+                    break
+                }
+                let when = Mac.db_number(rows, 3)
+                out.push(Permit {
+                    service: c_text_at(Mac.db_text(rows, 0)), client: c_text_at(Mac.db_text(rows, 1)),
+                    allowed: Mac.db_number(rows, 2) >= 2, when: if when > 0 { when.to_u64() } else { 0 },
+                })
+            }
+            let _ = Mac.db_done(rows)
+        }
+    }
+    let _ = Mac.db_close(db)
+    if ok { .Some(out) } else { .None }
+}
+
+/// Text at an address SQLite gave us, up to its zero.
+priv fn c_text_at(at: u64) -> str needs { std.Unsafe } {
+    if at == 0 { return "" }
+    let bytes: Vec<u8> = []
+    for k in 0..65536 {
+        let b = std.ffi.Ptr.from_raw<u8>(at + k).read()
+        if b == 0 { break }
+        bytes.push(b)
+    }
+    std.text.from_utf8_lossy(bytes)
+}
+
+// ------------------------------------------------------------------ clock
+
+/// `seconds` since 1970, or 0 for now.
+priv fn mac_clock(seconds: u64) -> str needs { std.sys.Clock } {
+    let t = if seconds == 0 { std.sys.Clock.wall() } else { std.time.Timestamp { ns: seconds.to_i64() * 1_000_000_000 } }
+    let d = std.time.local(t) catch { std.sys.IoError { .. } => std.time.utc(t) }
+    "${d.date.day.to_u64()} ${std.time.month_short(d.date.month)} ${d.date.year}, ${two(d.time.hour.to_u16())}:${two(d.time.minute.to_u16())}"
+}
+
+// ------------------------------------------------------------------ the terminal
+
+pub layer Screen.Mac: Screen needs { Mac, std.sys.Tty, std.sys.Stdio } {
+    fn start() -> Option<Before> {
+        let keyboard = std.os.from_raw(0)
+        let lines = try std.sys.Tty.raw_mode(keyboard)
+        let _ = std.os.into_raw(keyboard)
+        match lines { .Ok(lines) => .Some(Before { lines }), .Err(_) => .None }
+    }
+    fn stop(before: Before) {
+        let keyboard = std.os.from_raw(0)
+        let _ = try std.sys.Tty.restore(keyboard, before.lines)
+        let _ = std.os.into_raw(keyboard)
+    }
+    fn size() -> (i64, i64) {
+        let screen = std.os.from_raw(1)
+        let size = try std.sys.Tty.winsize(screen)
+        let _ = std.os.into_raw(screen)
+        match size {
+            .Ok(s) => if s.cols == 0 || s.rows == 0 { (80, 24) } else { (s.cols.to_i64(), s.rows.to_i64()) },
+            .Err(_) => (80, 24),
+        }
+    }
+    fn key(wait: u32) -> Option<Key> {
+        if !(std.os.target() is .MacOs) { return .None }
+        let on = Waiting { fd: 0, events: 1, back: 0 }
+        if Mac.wait(mut on, 1, wait.to_i32()) <= 0 { return .None }
+        let typed = std.bytes.Bytes.with_capacity(64)
+        let n = std.sys.Stdio.read_in_max(mut typed, 64) catch { std.sys.IoError { .. } => 0 }
+        // Nothing to read although something came: the terminal is gone.
+        if n == 0 { return .Some(Key { code: 0x1b, letter: 0 }) }
+        key_from(typed.view_of())
+    }
+    fn open(file: str) {
+        if !(std.os.target() is .MacOs) { return }
+        let path = std.bytes.of_str(file)
+        let address = Mac.file_address(0, path, path.len().to_i64(), false)
+        if address == 0 { return }
+        let _ = Mac.open_address(address, 0)
+        Mac.free(address)
+    }
+}
+
+/// A Mac terminal sends a letter as itself and a special key as Escape and some more: Escape [ A is the up arrow.
+pub fn key_from(b: [u8]) -> Option<Key> {
+    if b.is_empty() { return .None }
+    if b[0] == 27 {
+        if b.len() == 1 { return .Some(Key { code: 0x1b, letter: 0 }) }
+        if b.len() < 3 || (b[1] != '[' && b[1] != 'O') { return .None }
+        let code: u32 = match b[2] { 'A' => 0x26, 'B' => 0x28, 'C' => 0x27, 'D' => 0x25, '5' => 0x21, '6' => 0x22, _ => 0 }
+        return if code == 0 { .None } else { .Some(Key { code, letter: 0 }) }
+    }
+    if b[0] == 13 || b[0] == 10 { return .Some(Key { code: 0x0d, letter: 0 }) }
+    if b[0] < 128 { .Some(Key { code: 0, letter: b[0].to_u32() }) } else { .None }
+}

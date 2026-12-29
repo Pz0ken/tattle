@@ -1,16 +1,17 @@
-/// TATTLE tells on your AI apps. Windows only.
+/// TATTLE tells on your AI apps, on Windows and Mac.
 ///
-/// This file is the part to check first. `caps` is everything TATTLE may use: files, settings and
-/// the terminal. `.Net` is not in it, so the compiler refuses any code here that opens a connection.
-/// `symbols` is every Windows function TATTLE may call itself. All of them are in windows.blood.
+/// This file is the part to check first. `caps` is everything TATTLE may use: files, settings,
+/// the terminal and the clock. `.Net` is not in it, so the compiler refuses any code here that opens a connection.
+/// `symbols` is every system function TATTLE may call itself. All of them are in windows.blood and mac.blood.
 Package {
     name: "tattle"
-    version: "2.1.0"
+    version: "2.2.0"
     entry: "tattle.main"
     windows: Windows { icon: "assets/tattle.ico", product: "TATTLE", description: "TATTLE tells on your AI apps", copyright: "MIT License" }
-    caps: [.Env, .Fs, .Stdio]
+    caps: [.Env, .Fs, .Stdio, .Tty, .Clock]
     ffi: Ffi {
         symbols: [
+            // WINDOWS
             // Registry: open to read, list, read, close.
             "RegOpenKeyExW", "RegEnumKeyExW", "RegEnumValueW", "RegCloseKey",
             // Running programs and their windows.
@@ -25,8 +26,17 @@ Package {
             "GetConsoleScreenBufferInfo", "WaitForSingleObject", "ReadConsoleInputW", "ShellExecuteW",
             // The clock.
             "GetLocalTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime",
+
+            // MAC
+            // Running programs and their open connections.
+            "proc_listallpids", "proc_pidpath", "proc_pidinfo", "proc_pidfdinfo",
+            // The list of permissions is an SQLite database. Opened to read only.
+            "sqlite3_open_v2", "sqlite3_prepare_v2", "sqlite3_step", "sqlite3_column_text", "sqlite3_column_int64", "sqlite3_finalize", "sqlite3_close",
+            // Waiting for a key, and opening the report in your browser.
+            "poll", "CFURLCreateFromFileSystemRepresentation", "LSOpenCFURLRef", "CFRelease",
         ]
         // libvcruntime puts Microsoft's C runtime inside the exe, so there is nothing to install first.
         windows: Link { libs: ["advapi32", "user32", "iphlpapi", "dnsapi", "ole32", "oleaut32", "shell32", "libvcruntime"] }
+        macos: Link { libs: ["sqlite3"], frameworks: ["CoreFoundation", "CoreServices"] }
     }
 }

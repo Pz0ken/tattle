@@ -1,0 +1,52 @@
+/// What the checks and the screen may ask of the system. windows.blood and mac.blood answer.
+namespace tattle
+
+/// One value in a registry key. Text for strings, `number` for numbers, `raw` for the bytes.
+pub struct RegValue { pub name: str, pub text: str = "", pub number: u64 = 0, pub raw: Vec<u8> = [] }
+/// A running program. `window` is true when you can see one of its windows.
+pub struct Program { pub id: u32, pub path: str, pub memory: u64 = 0, pub window: bool = false }
+/// An open connection, or a port that waits for one.
+pub struct Connection { pub program: u32, pub listening: bool, pub local: str, pub port: u64, pub remote: str }
+/// An address and the name Windows looked up to get it.
+pub struct KnownName { pub address: str, pub name: str }
+/// Something that starts by itself.
+pub struct Startup { pub label: str, pub command: str }
+
+/// One answer in the list of permissions a Mac keeps: `client` may use `service`. `when` is when you decided.
+pub struct Permit { pub service: str, pub client: str, pub allowed: bool, pub when: u64 = 0 }
+
+/// What TATTLE may ask about your computer. Tests use a made-up computer instead.
+pub service Pc {
+    /// True on a Mac, false on Windows.
+    fn mac() -> bool
+    /// The Windows registry. A Mac has none, so there these are empty.
+    fn keys(path: str) -> Vec<str>
+    fn values(path: str) -> Vec<RegValue>
+    fn programs() -> Vec<Program>
+    fn connections() -> Vec<Connection>
+    fn known_names() -> Vec<KnownName>
+    fn scheduled_tasks() -> Vec<Startup>
+    /// The answers in one of the Mac's permission files. None when macOS does not let TATTLE read it.
+    fn permits(file: str) -> Option<Vec<Permit>>
+    /// "29 Dec 2026, 14:05" in your time zone. 0 means now. Windows and Mac each count time their own way.
+    fn when(time: u64) -> str
+}
+
+/// How the terminal was set up before TATTLE, so it can be put back. Windows needs the first three, a Mac `lines`.
+@derive(Copy)
+pub struct Before { pub keys: u32 = 0, pub screen: u32 = 0, pub text: u32 = 0, pub lines: std.sys.TtyMode = std.sys.TtyMode { words: [0; 9] } }
+/// `code` is the number Windows gives the key, on a Mac too. `letter` is what it types.
+@derive(Copy)
+pub struct Key { pub code: u32, pub letter: u32 }
+
+/// The terminal window, and opening the report in your browser.
+pub service Screen {
+    /// Switches the terminal to colours and single keys. None when it cannot do that.
+    fn start() -> Option<Before>
+    fn stop(before: Before)
+    /// Columns and rows.
+    fn size() -> (i64, i64)
+    /// The next key, or None after `wait` milliseconds or when the window changed size.
+    fn key(wait: u32) -> Option<Key>
+    fn open(file: str)
+}

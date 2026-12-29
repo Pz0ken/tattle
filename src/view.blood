@@ -57,7 +57,7 @@ priv fn big_eye(cols: i64, rows: i64, title: str, text: str, t: f64, awake: bool
         y += 1
     }
     for y in scene..rows { g.fill(y, 0, cols, SKIN) }
-    if awake { g.text(PAD, scene + 1, cut("Reading settings only. Nothing leaves this PC.", cols - PAD * 2), INK, false) }
+    if awake { g.text(PAD, scene + 1, cut("Reading settings only. Nothing leaves this computer.", cols - PAD * 2), INK, false) }
     g
 }
 

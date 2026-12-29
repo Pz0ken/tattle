@@ -18,6 +18,10 @@ pub struct Known {
     /// A folder in your user folder that only the app itself makes, and where it keeps chat logs.
     pub folder: str = ""
     pub logs: str = ""
+    /// On a Mac: its name in Applications, part of its bundle id, and part of the path of its command line tool.
+    pub mac: str = ""
+    pub mac_id: str = ""
+    pub mac_path: str = ""
     /// A command line tool has no window, so "no window open" says nothing about it.
     pub command_line: bool = false
 }
@@ -26,46 +30,47 @@ pub fn known_apps() -> Vec<Known> {
     let openai = "openai|chatgpt|oaiusercontent"
     let google = "google|gstatic"
     [
-        Known { name: "Claude Desktop", by: "Anthropic", path: r"\windowsapps\claude_|\anthropicclaude\|\programs\claude\", package: "claude_", bridge: "com.anthropic.claude_browser", servers: "claude|anthropic" },
-        Known { name: "Claude Code", by: "Anthropic", path: r"claude-code|\.local\bin\claude.exe", bridge: "com.anthropic.claude_code", servers: "claude|anthropic", folder: ".claude", logs: r".claude\projects", command_line: true },
-        Known { name: "ChatGPT", by: "OpenAI", path: r"\openai.chatgpt|\programs\chatgpt\", package: "openai.chatgpt", bridge: "com.openai.chatgpt|com.openai.atlas", servers: openai.clone() },
-        Known { name: "Codex", by: "OpenAI", path: r"\openai.codex|@openai\codex|\codex.exe", package: "openai.codex_", bridge: "com.openai.codex", servers: openai, folder: ".codex", logs: r".codex\sessions", command_line: true },
-        Known { name: "Copilot", by: "Microsoft", path: r"\microsoft\copilot\|\microsoft.copilot_", package: "microsoft.copilot_", servers: "copilot|microsoft|bing|msn|live.com" },
-        Known { name: "Cursor", by: "Anysphere", path: r"\programs\cursor\", bridge: "cursor", servers: "cursor", installed: "cursor" },
-        Known { name: "Windsurf", by: "Cognition", path: r"\programs\windsurf\", servers: "windsurf|codeium", installed: "windsurf" },
-        Known { name: "Antigravity", by: "Google", path: r"\programs\antigravity", servers: google.clone(), installed: "antigravity" },
-        Known { name: "Gemini CLI", by: "Google", path: r"@google\gemini-cli", servers: google, folder: ".gemini", logs: r".gemini\tmp", command_line: true },
-        Known { name: "Perplexity", by: "Perplexity", path: r"\perplexity\|\comet\application\", package: "perplexity", bridge: "perplexity|comet", servers: "perplexity|pplx", installed: "perplexity|comet" },
-        Known { name: "Orca", by: "Stably", path: r"\programs\orca\", servers: "orca|stably" },
-        Known { name: "Ollama", by: "Ollama", path: r"\programs\ollama\", servers: "ollama", installed: "ollama" },
-        Known { name: "LM Studio", by: "Element Labs", path: r"\lm studio\|\lm-studio\|\lmstudio\", servers: "lmstudio", installed: "lm studio" },
-        Known { name: "Fireflies", by: "Fireflies.ai", path: r"\fireflies", servers: "fireflies", installed: "fireflies" },
-        Known { name: "Granola", by: "Granola", path: r"\granola\", servers: "granola", installed: "granola" },
-        Known { name: "Otter", by: "Otter.ai", path: r"\otter", servers: "otter", installed: "otter" },
-        Known { name: "Notion", by: "Notion", path: r"\programs\notion\", package: "notion", bridge: "com.notion.", servers: "notion", installed: "notion" },
-        Known { name: "Wispr Flow", by: "Wispr", path: r"\wisprflow\", servers: "wispr", installed: "wispr flow" },
-        Known { name: "OpenWhispr", by: "OpenWhispr", path: r"\openwhispr\", servers: "openwhispr", installed: "openwhispr" },
-        Known { name: "Superwhisper", by: "SuperUltra", path: r"\superwhisper", servers: "superwhisper", installed: "superwhisper" },
-        Known { name: "opencode", by: "Anomaly", path: r"\opencode.exe|\programs\opencode\", servers: "opencode", installed: "opencode", folder: r".local\share\opencode", command_line: true },
-        Known { name: "Goose", by: "Agentic AI Foundation", path: r"\programs\goose\|\goose-package\", servers: "goose", installed: "goose" },
-        Known { name: "Kiro", by: "Amazon", path: r"\programs\kiro\|\program files\kiro\", servers: "kiro", installed: "kiro" },
-        Known { name: "Trae", by: "ByteDance", path: r"\programs\trae", servers: "trae|bytedance|byteoversea", installed: "trae" },
-        Known { name: "Poe", by: "Quora", path: r"\programs\poe\|\local\poe\", servers: "poe.com|quora", installed: "poe" },
-        Known { name: "Jan", by: "Jan", path: r"\programs\jan\|\local\jan\", servers: "jan.ai", installed: "jan" },
-        Known { name: "Msty", by: "CloudStack", path: r"\programs\msty", servers: "msty", installed: "msty" },
+        Known { name: "Claude Desktop", by: "Anthropic", path: r"\windowsapps\claude_|\anthropicclaude\|\programs\claude\", package: "claude_", bridge: "com.anthropic.claude_browser", servers: "claude|anthropic", mac: "Claude.app", mac_id: "com.anthropic.claudefordesktop" },
+        Known { name: "Claude Code", by: "Anthropic", path: r"claude-code|\.local\bin\claude.exe", bridge: "com.anthropic.claude_code", servers: "claude|anthropic", folder: ".claude", logs: r".claude\projects", command_line: true, mac_path: "/claude/versions/|claude-code|/.local/bin/claude" },
+        Known { name: "ChatGPT", by: "OpenAI", path: r"\openai.chatgpt|\programs\chatgpt\", package: "openai.chatgpt", bridge: "com.openai.chatgpt|com.openai.atlas", servers: openai.clone(), mac: "ChatGPT.app|ChatGPT Atlas.app", mac_id: "com.openai" },
+        Known { name: "Codex", by: "OpenAI", path: r"\openai.codex|@openai\codex|\codex.exe", package: "openai.codex_", bridge: "com.openai.codex", servers: openai, folder: ".codex", logs: r".codex\sessions", command_line: true, mac: "Codex.app", mac_id: "com.openai.codex", mac_path: "/bin/codex|/codex/|@openai/codex" },
+        Known { name: "Copilot", by: "Microsoft", path: r"\microsoft\copilot\|\microsoft.copilot_", package: "microsoft.copilot_", servers: "copilot|microsoft|bing|msn|live.com", mac: "Copilot.app|Microsoft Copilot.app", mac_id: "com.microsoft" },
+        Known { name: "Cursor", by: "Anysphere", path: r"\programs\cursor\", bridge: "cursor", servers: "cursor", installed: "cursor", mac: "Cursor.app", mac_id: "com.todesktop.230313mzl4w4u92", mac_path: "cursor-agent" },
+        Known { name: "Windsurf", by: "Cognition", path: r"\programs\windsurf\", servers: "windsurf|codeium", installed: "windsurf", mac: "Windsurf.app", mac_id: "com.exafunction.windsurf" },
+        Known { name: "Antigravity", by: "Google", path: r"\programs\antigravity", servers: google.clone(), installed: "antigravity", mac: "Antigravity.app", mac_id: "com.google.antigravity" },
+        Known { name: "Gemini CLI", by: "Google", path: r"@google\gemini-cli", servers: google, folder: ".gemini", logs: r".gemini\tmp", command_line: true, mac_path: "@google/gemini-cli|/gemini-cli/" },
+        Known { name: "Perplexity", by: "Perplexity", path: r"\perplexity\|\comet\application\", package: "perplexity", bridge: "perplexity|comet", servers: "perplexity|pplx", installed: "perplexity|comet", mac: "Perplexity.app|Comet.app", mac_id: "ai.perplexity" },
+        Known { name: "Orca", by: "Stably", path: r"\programs\orca\", servers: "orca|stably", mac: "Orca.app", mac_id: "com.stablyai.orca" },
+        Known { name: "Ollama", by: "Ollama", path: r"\programs\ollama\", servers: "ollama", installed: "ollama", mac: "Ollama.app", mac_id: "com.electron.ollama|com.ollama", mac_path: "/bin/ollama|/ollama/" },
+        Known { name: "LM Studio", by: "Element Labs", path: r"\lm studio\|\lm-studio\|\lmstudio\", servers: "lmstudio", installed: "lm studio", mac: "LM Studio.app", mac_id: "ai.elementlabs.lmstudio", mac_path: "/.lmstudio/" },
+        Known { name: "Fireflies", by: "Fireflies.ai", path: r"\fireflies", servers: "fireflies", installed: "fireflies", mac: "Fireflies.app|Fireflies Notetaker.app|Fireflies.ai.app", mac_id: "fireflies" },
+        Known { name: "Granola", by: "Granola", path: r"\granola\", servers: "granola", installed: "granola", mac: "Granola.app", mac_id: "com.granola" },
+        Known { name: "Otter", by: "Otter.ai", path: r"\otter", servers: "otter", installed: "otter", mac: "Otter.app|Otter.ai.app", mac_id: "otter" },
+        Known { name: "Notion", by: "Notion", path: r"\programs\notion\", package: "notion", bridge: "com.notion.", servers: "notion", installed: "notion", mac: "Notion.app", mac_id: "notion.id" },
+        Known { name: "Wispr Flow", by: "Wispr", path: r"\wisprflow\", servers: "wispr", installed: "wispr flow", mac: "Wispr Flow.app", mac_id: "com.electron.wispr-flow" },
+        Known { name: "OpenWhispr", by: "OpenWhispr", path: r"\openwhispr\", servers: "openwhispr", installed: "openwhispr", mac: "OpenWhispr.app", mac_id: "com.gizmolabs.openwhispr" },
+        Known { name: "Superwhisper", by: "SuperUltra", path: r"\superwhisper", servers: "superwhisper", installed: "superwhisper", mac: "superwhisper.app", mac_id: "com.superduper.superwhisper" },
+        Known { name: "opencode", by: "Anomaly", path: r"\opencode.exe|\programs\opencode\", servers: "opencode", installed: "opencode", folder: r".local\share\opencode", command_line: true, mac: "OpenCode.app", mac_id: "ai.opencode", mac_path: "/bin/opencode|/opencode/" },
+        Known { name: "Goose", by: "Agentic AI Foundation", path: r"\programs\goose\|\goose-package\", servers: "goose", installed: "goose", mac: "Goose.app", mac_id: "goose" },
+        Known { name: "Kiro", by: "Amazon", path: r"\programs\kiro\|\program files\kiro\", servers: "kiro", installed: "kiro", mac: "Kiro.app", mac_id: "dev.kiro.desktop", mac_path: "kiro-cli" },
+        Known { name: "Trae", by: "ByteDance", path: r"\programs\trae", servers: "trae|bytedance|byteoversea", installed: "trae", mac: "Trae.app|Trae CN.app", mac_id: "com.trae|cn.trae" },
+        Known { name: "Poe", by: "Quora", path: r"\programs\poe\|\local\poe\", servers: "poe.com|quora", installed: "poe", mac: "Poe.app", mac_id: "com.quora.poe" },
+        Known { name: "Jan", by: "Jan", path: r"\programs\jan\|\local\jan\", servers: "jan.ai", installed: "jan", mac: "Jan.app", mac_id: "jan.ai.app" },
+        Known { name: "Msty", by: "CloudStack", path: r"\programs\msty", servers: "msty", installed: "msty", mac: "Msty.app", mac_id: "app.msty" },
     ]
 }
 
 /// Browsers whose bridges and extensions TATTLE checks. `at` is part of the path of the real browser.
-pub struct Browser { pub name: str, pub key: str, pub exe: str, pub at: str }
+/// On a Mac: `mac` is its folder for you in Application Support, `mac_shared` its folder for everyone in /Library.
+pub struct Browser { pub name: str, pub key: str, pub exe: str, pub at: str, pub mac: str, pub mac_shared: str, pub mac_app: str }
 
 pub fn browsers() -> Vec<Browser> {
     [
-        Browser { name: "Chrome", key: r"Google\Chrome", exe: "chrome.exe", at: r"\google\chrome\" },
-        Browser { name: "Edge", key: r"Microsoft\Edge", exe: "msedge.exe", at: r"\microsoft\edge\" },
-        Browser { name: "Brave", key: r"BraveSoftware\Brave-Browser", exe: "brave.exe", at: "brave" },
-        Browser { name: "Vivaldi", key: "Vivaldi", exe: "vivaldi.exe", at: "vivaldi" },
-        Browser { name: "Chromium", key: "Chromium", exe: "chrome.exe", at: r"\chromium\" },
+        Browser { name: "Chrome", key: r"Google\Chrome", exe: "chrome.exe", at: r"\google\chrome\", mac: "Google/Chrome", mac_shared: "Google/Chrome", mac_app: "Google Chrome.app" },
+        Browser { name: "Edge", key: r"Microsoft\Edge", exe: "msedge.exe", at: r"\microsoft\edge\", mac: "Microsoft Edge", mac_shared: "Microsoft/Edge", mac_app: "Microsoft Edge.app" },
+        Browser { name: "Brave", key: r"BraveSoftware\Brave-Browser", exe: "brave.exe", at: "brave", mac: "BraveSoftware/Brave-Browser", mac_shared: "Application Support/BraveSoftware/Brave-Browser", mac_app: "Brave Browser.app" },
+        Browser { name: "Vivaldi", key: "Vivaldi", exe: "vivaldi.exe", at: "vivaldi", mac: "Vivaldi", mac_shared: "Application Support/Vivaldi", mac_app: "Vivaldi.app" },
+        Browser { name: "Chromium", key: "Chromium", exe: "chrome.exe", at: r"\chromium\", mac: "Chromium", mac_shared: "Application Support/Chromium", mac_app: "Chromium.app" },
     ]
 }
 

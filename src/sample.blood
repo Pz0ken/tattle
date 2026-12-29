@@ -10,10 +10,10 @@ priv fn found(verb: str, pts: u64, what: str, more: str, fix: str) -> Finding {
 pub fn sample() -> Scan {
     let apps: Vec<App> = [
         App { name: "Claude Desktop", by: "Anthropic", score: 71, findings: [
-            found("SEES", 20, "Umber Finch, the hidden device check, started on this PC", "Found in the records Claude Desktop saved on this PC.", "Update Claude Desktop. Anthropic removed it in 20.3155.2."),
+            found("SEES", 20, "Umber Finch, the hidden device check, started on this computer", "Found in the records Claude Desktop saved on this computer.", "Update Claude Desktop. Anthropic removed it in 20.3155.2."),
             found("SEES", 15, "Your microphone", "Last used 27 Dec 2026, 09:14", "Settings > Privacy & security > Microphone"),
             found("TOUCHES", 15, "A bridge into Chrome", BRIDGE, "Remove the browser extension if you do not use it."),
-            found("TOUCHES", 5, "Set that bridge up for 2 browsers you do not have", "Not found on this PC: Brave, Vivaldi", ""),
+            found("TOUCHES", 5, "Set that bridge up for 2 browsers you do not have", "Not found on this computer: Brave, Vivaldi", ""),
             found("RUNS", 8, "Running right now with no window open", "6 processes, 540 MB of memory", "Quit it from the tray icon, not just the X button."),
             found("RUNS", 8, "Starts by itself with Windows", "Startup entry \"Claude\"", "Settings > Apps > Startup, or the Services app."),
         ] },

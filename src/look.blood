@@ -1,6 +1,7 @@
 /// The checks. Read this file to see what TATTLE looks at and how many points each thing costs.
 /// The line `needs { Pc, std.sys.Fs, std.sys.Env }` is a promise the compiler keeps: a check can ask
-/// Windows, read files and read settings. It cannot use the network.
+/// the system, read files and read settings. It cannot use the network.
+/// What only a Mac needs is in look_mac.blood.
 namespace tattle
 
 @derive(std.Json)
@@ -12,18 +13,18 @@ pub struct App { pub name: str, pub by: str, pub score: u64, pub findings: Vec<F
 pub struct Scan { pub made: str, pub umber: i64, pub checked: Vec<str>, pub apps: Vec<App> }
 
 /// What we know so far about one app.
-priv struct Case { app: Known, here: bool = false, findings: Vec<Finding> = [], programs: Vec<Program> = [] }
+pub struct Case { app: Known, here: bool = false, findings: Vec<Finding> = [], programs: Vec<Program> = [] }
 
 /// The points are fixed for each kind of access and the same for every company.
-priv fn Case.add(mut c: Case, verb: str, pts: u64, what: str, more: str, fix: str) needs { std.sys.Env } {
+pub fn Case.add(mut c: Case, verb: str, pts: u64, what: str, more: str, fix: str) needs { std.sys.Env } {
     c.here = true
     c.findings.push(Finding { verb: verb.clone(), pts, what: what.clone(), more: without_user(more), fix: fix.clone() })
 }
 
 /// Writes your user folder as ~, so a screenshot does not show your name.
 pub fn without_user(text: str) -> str needs { std.sys.Env } {
-    let user = env("USERPROFILE")
-    if user.is_empty() { text.clone() } else { text.replace(user, "~") }
+    let home = user()
+    if home.is_empty() { text.clone() } else { text.replace(home, "~") }
 }
 
 pub fn look(step: str -> ()) -> Scan needs { Pc, std.sys.Fs, std.sys.Env } {
@@ -31,13 +32,13 @@ pub fn look(step: str -> ()) -> Scan needs { Pc, std.sys.Fs, std.sys.Env } {
     for app in move known_apps() { cases.push(Case { app: move app }) }
 
     step("installed apps")
-    installed(mut cases)
+    if Pc.mac() { mac_installed(mut cases) } else { installed(mut cases) }
     step("running programs")
     running(mut cases)
-    step("things that start with Windows")
-    starts(mut cases)
+    step("things that start by themselves")
+    if Pc.mac() { mac_starts(mut cases) } else { starts(mut cases) }
     step("camera, microphone and screen permissions")
-    permissions(mut cases)
+    if Pc.mac() { mac_permissions(mut cases) } else { permissions(mut cases) }
     step("bridges into your browsers")
     bridges(mut cases)
     step("tools plugged into your AI")
@@ -71,6 +72,21 @@ priv fn scored(name: str, by: str, move findings: Vec<Finding>) -> App {
 // ------------------------------------------------------------------ small helpers
 
 priv fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+/// Your user folder.
+pub fn user() -> str needs { std.sys.Env } {
+    let windows = env("USERPROFILE")
+    if windows.is_empty() { env("HOME") } else { windows }
+}
+/// A path inside a folder. Written with `\` here, and with `/` on a Mac, where every full path starts with one.
+pub fn inside(folder: str, path: str) -> str {
+    if folder.starts_with("/") { "$folder/${path.replace("\\", "/")}" } else { "$folder\\$path" }
+}
+/// True when a program at this path belongs to the app. The path is in lower case.
+priv fn runs_from(path: str, app: Known) -> bool needs { Pc } {
+    if !Pc.mac() { return has(path, app.path) }
+    for name in app.mac.split("|") { if !name.is_empty() && path.contains("applications/${low(name)}/") { return true } }
+    has(path, app.mac_path)
+}
 priv fn low(s: str) -> str { std.text.ascii_lower_str(s) }
 priv fn count(n: u64, one: str) -> str {
     if n == 1 { "1 $one" } else if one.ends_with("s") { "$n ${one}es" } else { "$n ${one}s" }
@@ -124,11 +140,10 @@ priv fn installed(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
     for root in UNINSTALL {
         for k in Pc.keys(root) { names.push(low(text_value(Pc.values("$root\\$k"), "DisplayName"))) }
     }
-    let user = env("USERPROFILE")
     for c in mut cases {
         for p in packages { if from_package(p, c.app) { c.here = true } }
         for n in names { if begins(n, c.app.installed) { c.here = true } }
-        if !c.app.folder.is_empty() && exists("$user\\${c.app.folder}") { c.here = true }
+        if !c.app.folder.is_empty() && exists(inside(user(), c.app.folder)) { c.here = true }
     }
 }
 
@@ -142,7 +157,7 @@ priv fn running(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
         let memory: u64 = 0
         let window = false
         for p in all {
-            if !has(low(p.path), c.app.path) { continue }
+            if !runs_from(low(p.path), c.app) { continue }
             memory += p.memory
             if p.window { window = true }
             c.programs.push(Program { id: p.id, path: p.path.clone(), memory: p.memory, window: p.window })
@@ -236,7 +251,25 @@ priv fn permissions(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
 
 // ------------------------------------------------------------------ touches
 
-priv fn profile(b: Browser) -> str needs { std.sys.Env } { "${env("LOCALAPPDATA")}\\${b.key}\\User Data" }
+/// Where a browser keeps your profiles.
+priv fn profile(b: Browser) -> str needs { Pc, std.sys.Env } {
+    if Pc.mac() { inside(user(), "Library/Application Support/${b.mac}") } else { "${env("LOCALAPPDATA")}\\${b.key}\\User Data" }
+}
+
+/// The names of the bridges set up for a browser.
+priv fn bridge_names(b: Browser) -> Vec<str> needs { Pc, std.sys.Fs, std.sys.Env } {
+    let out: Vec<str> = []
+    if Pc.mac() {
+        for folder in [inside(profile(b), "NativeMessagingHosts"), "/Library/${b.mac_shared}/NativeMessagingHosts"] {
+            for e in list(folder) { if e.name.ends_with(".json") { out.push(low(e.name)) } }
+        }
+        return out
+    }
+    for hive in ["HKCU", "HKLM"] {
+        for name in Pc.keys("$hive\\Software\\${b.key}\\NativeMessagingHosts") { out.push(low(name)) }
+    }
+    out
+}
 
 priv fn bridges(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
     for c in mut cases {
@@ -245,9 +278,7 @@ priv fn bridges(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
         let missing: Vec<str> = []
         for b in browsers() {
             let bridged = false
-            for hive in ["HKCU", "HKLM"] {
-                for host in Pc.keys("$hive\\Software\\${b.key}\\NativeMessagingHosts") { if has(low(host), c.app.bridge) { bridged = true } }
-            }
+            for name in bridge_names(b) { if has(name, c.app.bridge) { bridged = true } }
             if !bridged { continue }
             found.push(b.name.clone())
             if !browser_here(b) { missing.push(b.name.clone()) }
@@ -259,12 +290,13 @@ priv fn bridges(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
             "Remove the browser extension if you do not use it.",
         )
         if !missing.is_empty() {
-            c.add("TOUCHES", 5, "Set that bridge up for ${count(missing.len(), "browser")} you do not have", "Not found on this PC: ${std.text.join(missing, ", ")}", "")
+            c.add("TOUCHES", 5, "Set that bridge up for ${count(missing.len(), "browser")} you do not have", "Not found on this computer: ${std.text.join(missing, ", ")}", "")
         }
     }
 }
 
 priv fn browser_here(b: Browser) -> bool needs { Pc, std.sys.Fs, std.sys.Env } {
+    if Pc.mac() { return !mac_folder(b.mac_app).is_empty() || exists(inside(profile(b), "Local State")) }
     for hive in ["HKCU", "HKLM"] {
         let path = text_value(Pc.values("$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${b.exe}"), "")
         if low(path).contains(b.at) { return true }
@@ -273,7 +305,8 @@ priv fn browser_here(b: Browser) -> bool needs { Pc, std.sys.Fs, std.sys.Env } {
 }
 
 /// Every folder Claude Desktop may keep its settings in.
-priv fn claude_folders() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+priv fn claude_folders() -> Vec<str> needs { Pc, std.sys.Fs, std.sys.Env } {
+    if Pc.mac() { return [inside(user(), "Library/Application Support/Claude")] }
     let local = env("LOCALAPPDATA")
     let all: Vec<str> = ["${env("APPDATA")}\\Claude", "$local\\Claude-Data"]
     for p in folders("$local\\Packages") {
@@ -286,16 +319,16 @@ priv fn claude_folders() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
     all
 }
 
-priv fn tools(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
-    let user = env("USERPROFILE")
+priv fn tools(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    let user = user()
     let desktop: Vec<str> = []
-    for d in claude_folders() { tool_names(settings("$d\\claude_desktop_config.json"), mut desktop) }
+    for d in claude_folders() { tool_names(settings(inside(d, "claude_desktop_config.json")), mut desktop) }
     let code: Vec<str> = []
-    let config = settings("$user\\.claude.json")
+    let config = settings(inside(user, ".claude.json"))
     tool_names(config, mut code)
     project_tools(config, mut code)
     let codex: Vec<str> = []
-    for line in lines("$user\\.codex\\config.toml") {
+    for line in lines(inside(user, r".codex\config.toml")) {
         // [mcp_servers.name] or [mcp_servers."name"], but not [mcp_servers.name.env]
         if line.starts_with("[mcp_servers.") && line.ends_with("]") {
             let name = line[13..line.len() - 1].clone().replace("\"", "")
@@ -307,12 +340,12 @@ priv fn tools(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
             "Claude Desktop" => desktop.clone(),
             "Claude Code" => code.clone(),
             "Codex" => codex.clone(),
-            "Cursor" => tools_in("$user\\.cursor\\mcp.json"),
-            "Gemini CLI" => tools_in("$user\\.gemini\\settings.json"),
-            "Windsurf" => tools_in("$user\\.codeium\\windsurf\\mcp_config.json"),
-            "Antigravity" => tools_in("$user\\.gemini\\antigravity\\mcp_config.json"),
-            "Kiro" => tools_in("$user\\.kiro\\settings\\mcp.json"),
-            "opencode" => opencode_tools("$user\\.config\\opencode\\opencode.json"),
+            "Cursor" => tools_in(inside(user, r".cursor\mcp.json")),
+            "Gemini CLI" => tools_in(inside(user, r".gemini\settings.json")),
+            "Windsurf" => tools_in(inside(user, r".codeium\windsurf\mcp_config.json")),
+            "Antigravity" => tools_in(inside(user, r".gemini\antigravity\mcp_config.json")),
+            "Kiro" => tools_in(inside(user, r".kiro\settings\mcp.json")),
+            "opencode" => opencode_tools(inside(user, r".config\opencode\opencode.json")),
             _ => [],
         }
         if names.is_empty() || !c.here { continue }
@@ -413,12 +446,12 @@ priv fn closes(s: str, from: u64) -> bool {
 }
 
 priv fn no_ask(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
-    let user = env("USERPROFILE")
-    let code = std.json.Cursor.new(settings("$user\\.claude\\settings.json"))
+    let user = user()
+    let code = std.json.Cursor.new(settings(inside(user, r".claude\settings.json")))
     let mode = (code.field("permissions")?.field("defaultMode")?.as_str()?) catch { std.json.Bad { .. } => "" }
     let sandbox_off = false
     let never_asks = false
-    for line in lines("$user\\.codex\\config.toml") {
+    for line in lines(inside(user, r".codex\config.toml")) {
         let plain = line.replace(" ", "")
         if plain.starts_with("sandbox_mode=\"danger-full-access\"") { sandbox_off = true }
         if plain.starts_with("approval_policy=\"never\"") { never_asks = true }
@@ -445,16 +478,15 @@ priv fn is_log(name: str) -> bool {
 }
 
 priv fn logs(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
-    let user = env("USERPROFILE")
     for c in mut cases {
         if c.app.logs.is_empty() { continue }
-        let root = "$user\\${c.app.logs}"
+        let root = inside(user(), c.app.logs)
         let files: u64 = 0
         let bytes: u64 = 0
         let todo: Vec<str> = [root.clone()]
         while (try todo.pop()).ok() is .Some(dir) {
             for e in list(dir) {
-                let path = "$dir\\${e.name}"
+                let path = inside(dir, e.name)
                 if e.kind is .Dir {
                     todo.push(path)
                 } else if is_log(e.name) {
@@ -483,7 +515,7 @@ priv fn talks(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
             if !ids.contains(x.program) { continue }
             if x.listening {
                 if x.local == "0.0.0.0" || x.local == "::" { add_once(mut ports, "${x.port}") }
-            } else if !is_this_pc(x.remote) {
+            } else if !is_this_computer(x.remote) {
                 let name = name_of(x.remote, known, c.app.servers)
                 add_once(mut names, name)
                 if has(low(name), TRACKERS) { add_once(mut trackers, name) }
@@ -509,9 +541,9 @@ priv fn program_ids(programs: Vec<Program>) -> Vec<u32> {
     out
 }
 
-priv fn is_this_pc(ip: str) -> bool { ip.starts_with("127.") || ip == "::1" || ip == "::" || ip.starts_with("0.0") || ip.starts_with("::ffff:127") }
+priv fn is_this_computer(ip: str) -> bool { ip.starts_with("127.") || ip == "::1" || ip == "::" || ip.starts_with("0.0") || ip.starts_with("::ffff:127") }
 
-/// The name Windows looked up for an address. Several names can share one: then pick the app's own.
+/// The name Windows looked up for an address. A Mac does not tell, so there the address has to do. Several names can share one: then pick the app's own.
 priv fn name_of(ip: str, known: Vec<KnownName>, own: str) -> str {
     let names: Vec<str> = []
     for k in known { if k.address == ip { add_once(mut names, k.name) } }
@@ -542,21 +574,22 @@ pub fn owner(ip: str) -> str {
 
 /// Claude Desktop's hidden device check, December 2026.
 /// File names and log line from github.com/LayoutXML/Umber-Finch-check
-priv fn umber_finch(mut cases: Vec<Case>) -> i64 needs { std.sys.Fs, std.sys.Env } {
+priv fn umber_finch(mut cases: Vec<Case>) -> i64 needs { Pc, std.sys.Fs, std.sys.Env } {
     let found: u64 = 0
     for d in claude_folders() {
-        if exists("$d\\umber-finch.json") { found = std.num.max(found, 1) }
-        if exists("$d\\umber-finch-2.json") { found = std.num.max(found, 2) }
-        if exists("$d\\umber-finch-3.json") { found = std.num.max(found, 3) }
-        for e in list("$d\\logs") {
-            if found < 2 && e.name.contains(".log") && read("$d\\logs\\${e.name}").contains("[umber-finch] worker forked") { found = 2 }
+        if exists(inside(d, "umber-finch.json")) { found = std.num.max(found, 1) }
+        if exists(inside(d, "umber-finch-2.json")) { found = std.num.max(found, 2) }
+        if exists(inside(d, "umber-finch-3.json")) { found = std.num.max(found, 3) }
+        let logs = if Pc.mac() { inside(user(), "Library/Logs/Claude") } else { inside(d, "logs") }
+        for e in list(logs) {
+            if found < 2 && e.name.contains(".log") && read(inside(logs, e.name)).contains("[umber-finch] worker forked") { found = 2 }
         }
     }
     for c in mut cases {
         if c.app.name != "Claude Desktop" { continue }
         if found > 0 {
-            let how = match found { 1 => "was switched on for you", 2 => "started on this PC", _ => "ran, and its report was accepted" }
-            c.add("SEES", 10 + 5 * found, "Umber Finch, the hidden device check, $how", "Found in the records Claude Desktop saved on this PC.", "Update Claude Desktop. Anthropic removed it in 20.3155.2.")
+            let how = match found { 1 => "was switched on for you", 2 => "started on this computer", _ => "ran, and its report was accepted" }
+            c.add("SEES", 10 + 5 * found, "Umber Finch, the hidden device check, $how", "Found in the records Claude Desktop saved on this computer.", "Update Claude Desktop. Anthropic removed it in 20.3155.2.")
         }
         if !c.here { return -1 }
     }
@@ -565,15 +598,16 @@ priv fn umber_finch(mut cases: Vec<Case>) -> i64 needs { std.sys.Fs, std.sys.Env
 
 // ------------------------------------------------------------------ browser extensions
 
-priv fn extensions() -> Vec<App> needs { std.sys.Fs, std.sys.Env } {
+priv fn extensions() -> Vec<App> needs { Pc, std.sys.Fs, std.sys.Env } {
     let out: Vec<App> = []
     for b in browsers() {
         let data = profile(b)
         for person in folders(data) {
-            for id in folders("$data\\$person\\Extensions") {
-                for version in folders("$data\\$person\\Extensions\\$id") {
-                    let dir = "$data\\$person\\Extensions\\$id\\$version"
-                    let manifest = settings("$dir\\manifest.json")
+            let all = inside(data, "$person\\Extensions")
+            for id in folders(all) {
+                for version in folders(inside(all, id)) {
+                    let dir = inside(all, "$id\\$version")
+                    let manifest = settings(inside(dir, "manifest.json"))
                     let name = extension_name(manifest, dir)
                     if !is_ai(name) { continue }
                     let full = "$name in ${b.name}"
@@ -609,7 +643,7 @@ priv fn extension_name(manifest: str, dir: str) -> str needs { std.sys.Fs } {
     if !name.starts_with("__MSG_") || !name.ends_with("__") || name.len() < 9 { return name }
     let key = name[6..name.len() - 2].clone()
     let language = m.str_or("default_locale", "en") ?? "en"
-    message(settings("$dir\\_locales\\$language\\messages.json"), key) ?? ""
+    message(settings(inside(dir, "_locales\\$language\\messages.json")), key) ?? ""
 }
 priv fn message(json: str, key: str) -> str fails { std.json.Bad } {
     let all = std.json.Cursor.new(json)

@@ -1,0 +1,104 @@
+/// The checks that work differently on a Mac: what is installed, what starts by itself, and permissions.
+/// The rest is in look.blood, and so are the points.
+namespace tattle
+
+/// The full path of an app in Applications, or "" when it is not there.
+priv fn mac_folder(name: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    for root in ["/Applications", inside(user(), "Applications")] { if exists("$root/$name") { return "$root/$name" } }
+    ""
+}
+
+/// What the app says about itself: its id, and what it may ask you for.
+priv fn mac_about(app: Known) -> str needs { std.sys.Fs, std.sys.Env } {
+    for name in app.mac.split("|") {
+        if name.is_empty() { continue }
+        let folder = mac_folder(name)
+        if folder.is_empty() { continue }
+        let about = read("$folder/Contents/Info.plist")
+        // Two different apps can share a name. The id tells them apart.
+        if app.mac_id.is_empty() || has(low(about), app.mac_id) { return about }
+    }
+    ""
+}
+
+priv fn mac_installed(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    for c in mut cases {
+        if !mac_about(c.app).is_empty() { c.here = true }
+        if !c.app.folder.is_empty() && exists(inside(user(), c.app.folder)) { c.here = true }
+    }
+}
+
+/// Launch agents and daemons. macOS keeps a second list, "Open at Login", that only an administrator may read.
+priv fn mac_starts(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    let found: Vec<Startup> = []
+    for folder in [inside(user(), "Library/LaunchAgents"), "/Library/LaunchAgents", "/Library/LaunchDaemons"] {
+        for e in list(folder) {
+            if !e.name.ends_with(".plist") { continue }
+            let command = low(read("$folder/${e.name}"))
+            if squeezed(command).contains("<key>disabled</key><true/>") { continue }
+            found.push(Startup { label: "Launch item \"${e.name[0..e.name.len() - 6]}\"", command })
+        }
+    }
+    for c in mut cases {
+        let hits: Vec<str> = []
+        for s in found { if runs_from(s.command, c.app) { add_once(mut hits, s.label) } }
+        if !hits.is_empty() {
+            c.add("RUNS", 8, "Starts by itself", std.text.join(hits, ", "), "System Settings > General > Login Items & Extensions")
+        }
+    }
+}
+priv fn squeezed(s: str) -> str { std.text.join(s.split_whitespace(), "") }
+
+/// `ask` is the word an app has to put in its description of itself before it may ask.
+priv struct MacPermission { service: str, verb: str, what: str, title: str, pts: u64, ask: str = "", name: str = "" }
+
+priv fn mac_permissions(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    let kinds: Vec<MacPermission> = [
+        MacPermission { service: "Microphone", verb: "SEES", what: "Your microphone", title: "Microphone", pts: 15, ask: "NSMicrophoneUsageDescription", name: "microphone" },
+        MacPermission { service: "Camera", verb: "SEES", what: "Your camera", title: "Camera", pts: 15, ask: "NSCameraUsageDescription", name: "camera" },
+        MacPermission { service: "ScreenCapture", verb: "SEES", what: "Your screen", title: "Screen & System Audio Recording", pts: 15 },
+        MacPermission { service: "ListenEvent", verb: "SEES", what: "Every key you press", title: "Input Monitoring", pts: 15 },
+        MacPermission { service: "SystemPolicyAllFiles", verb: "SEES", what: "Your whole file system", title: "Full Disk Access", pts: 15 },
+        MacPermission { service: "AddressBook", verb: "SEES", what: "Your contacts", title: "Contacts", pts: 10, ask: "NSContactsUsageDescription", name: "contacts" },
+        MacPermission { service: "Calendar", verb: "SEES", what: "Your calendar", title: "Calendars", pts: 10, ask: "NSCalendars", name: "calendar" },
+        MacPermission { service: "Accessibility", verb: "TOUCHES", what: "Can click and type in other apps", title: "Accessibility", pts: 20 },
+    ]
+    // Your answers are in two files. macOS shows them only to programs with Full Disk Access.
+    let book = r"Library/Application Support/com.apple.TCC/TCC.db"
+    let mine = Pc.permits(inside(user(), book))
+    let answers = Pc.permits("/$book") ?? []
+    let hidden = mine is .None
+    for p in mine ?? [] { answers.push(Permit { service: p.service.clone(), client: p.client.clone(), allowed: p.allowed, when: p.when }) }
+
+    for c in mut cases {
+        for kind in kinds {
+            let allowed = false
+            let latest: u64 = 0
+            for p in answers {
+                if !p.allowed || p.service != "kTCCService${kind.service}" || !is_client(low(p.client), c.app) { continue }
+                allowed = true
+                latest = std.num.max(latest, p.when)
+            }
+            if !allowed { continue }
+            let more = if latest == 0 { "Allowed" } else { "Allowed on ${Pc.when(latest)}" }
+            c.add(kind.verb, kind.pts, kind.what, more, "System Settings > Privacy & Security > ${kind.title}")
+        }
+        if !hidden { continue }
+        let about = mac_about(c.app)
+        let asks: Vec<str> = []
+        for kind in kinds { if !kind.ask.is_empty() && about.contains(kind.ask) { asks.push(kind.name.clone()) } }
+        if !asks.is_empty() {
+            c.add(
+                "SEES", 3, "Can ask for your ${std.text.join(asks, ", ")}", "macOS does not tell other programs what you answered.",
+                "Look in System Settings > Privacy & Security.",
+            )
+        }
+    }
+}
+
+/// macOS writes down an app by its id, and a command line tool by its path.
+priv fn is_client(client: str, app: Known) -> bool needs { Pc } {
+    if client.starts_with("/") { return runs_from(client, app) }
+    for id in app.mac_id.split("|") { if !id.is_empty() && (client == id || client.starts_with("$id.")) { return true } }
+    false
+}
