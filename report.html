@@ -2,151 +2,204 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- This line stops the page from loading or sending anything over the network. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; form-action 'none'; base-uri 'none'">
+<!-- This line stops the page from loading or sending anything over the network. Fonts come from the folder next to it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src file:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>STALK report</title>
 <style>
-:root{--ink:#0f1412;--soft:#5a645f;--line:#e3e8e5;--stalk:#22a94f;--hot:#e23a2e;--tint:#f3f7f4}
+@font-face{font-family:Anybody;src:url(fonts/anybody-latin.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%}
+@font-face{font-family:Onest;src:url(fonts/onest-latin.woff2) format("woff2");font-weight:100 900}
+:root{--ink:#0d1a12;--soft:#4f5f55;--line:#dfe7e1;--skin:#2fc35c;--fix:#12703a;--hot:#e5362a;--tint:#eefaf1;--pad:clamp(18px,3.2vw,48px);--display:Anybody,"Arial Narrow",sans-serif}
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth}
-body{background:#fff;color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif}
-.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-header{display:flex;align-items:center;gap:16px;padding:22px 0}
-.logo{font-weight:900;font-size:24px;letter-spacing:-.04em}
-.date{color:var(--soft);font-size:14px;margin-right:auto}
-button{font:600 15px/1 inherit;font-family:inherit;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:13px 22px;cursor:pointer}
-button:hover{background:#2b3330}
-:focus-visible{outline:3px solid var(--stalk);outline-offset:3px;border-radius:8px}
+html{scroll-behavior:smooth;scrollbar-color:var(--skin) #fff}
+body{background:#fff;color:var(--ink);font:16px/1.5 Onest,"Segoe UI",sans-serif}
+::selection{background:var(--skin);color:var(--ink)}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
+h1,h2,h3,.logo,.num{font-family:var(--display);font-stretch:75%;font-weight:850}
+
+.hero{position:relative;height:clamp(620px,100svh,900px);display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:22px var(--pad) 0;position:relative;z-index:3}
+.logo{font-size:32px;line-height:1;font-weight:900}
+.date{color:var(--soft);font-size:14px;margin-right:auto;padding-top:4px}
+button{font:600 15px/1 Onest,"Segoe UI",sans-serif;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:14px 22px;cursor:pointer;transition:background .2s}
+button:hover{background:#24402f}
+button:active{background:#000}
 button:focus-visible{border-radius:99px}
-h1{font-size:clamp(38px,6vw,76px);line-height:1;letter-spacing:-.045em;font-weight:800;max-width:15ch;margin:34px 0 14px;text-wrap:balance;overflow-wrap:anywhere}
-.sub{color:var(--soft);font-size:18px;max-width:56ch}
-.field{display:flex;align-items:flex-end;justify-content:center;margin-top:8px;border-bottom:3px solid var(--ink)}
-.col{flex:1 1 0;min-width:0;max-width:150px;display:block}
-.col svg{display:block;width:100%;height:auto;overflow:visible}
-.names{display:flex;justify-content:center;padding:14px 0 0}
-.names a{flex:1 1 0;min-width:0;max-width:150px;text-align:center;font-size:14px;line-height:1.25;font-weight:600;color:inherit;text-decoration:none;padding:0 6px;overflow-wrap:anywhere}
-.names a:hover{text-decoration:underline;text-underline-offset:3px}
-.names b{display:block;font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.lid{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}
-@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.06)}}
-.grow{animation:grow .9s cubic-bezier(.2,.9,.25,1) backwards}
-@keyframes grow{from{transform:translateY(var(--h))}}
-.clip{overflow:hidden}
-.umber{margin:44px 0 0;padding:20px 24px;border-radius:16px;background:var(--tint);display:flex;gap:6px 18px;flex-wrap:wrap;align-items:baseline}
-.umber.bad{background:#fdeeec}
-.umber p{color:var(--soft);flex:1 1 380px}
-.app{display:grid;grid-template-columns:250px 1fr;gap:28px;padding:44px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
-.apps{margin-top:56px}
-.app h2{font-size:26px;line-height:1.1;letter-spacing:-.03em;overflow-wrap:anywhere}
-.by{color:var(--soft);font-size:14px;margin-top:6px}
-.big{font-size:60px;font-weight:800;letter-spacing:-.05em;line-height:1;margin-top:14px;font-variant-numeric:tabular-nums}
-.big.hot{color:var(--hot)}
-ul{list-style:none;padding:0}
-li{display:grid;grid-template-columns:84px 1fr 44px;gap:16px;padding:13px 0;border-top:1px solid var(--line)}
-li:first-child{border-top:0;padding-top:2px}
-.verb{font-size:14px;color:var(--soft);padding-top:1px}
-.what{font-weight:600}
-.more{color:var(--soft);font-size:14.5px;overflow-wrap:anywhere}
-.fix{font-size:14.5px;margin-top:3px;color:#157a38}
-.pts{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.none{color:var(--soft)}
-footer{border-top:1px solid var(--line);margin-top:10px;padding:34px 0 70px;color:var(--soft);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:26px 44px;font-size:15px}
-footer b{display:block;color:var(--ink);margin-bottom:3px}
-@media(max-width:720px){.wrap{padding:0 18px}.date{display:none}header{justify-content:space-between}.app{grid-template-columns:1fr;gap:18px}.col:nth-child(n+6),.names a:nth-child(n+6){display:none}li{grid-template-columns:1fr 40px}.verb{grid-column:1/-1;margin-bottom:-10px}.names a{font-size:12.5px;padding:0 3px}}
-@media(prefers-reduced-motion:reduce){.lid,.grow{animation:none}html{scroll-behavior:auto}}
-@media print{button{display:none}}
+.say{padding:clamp(28px,6vh,64px) 0 0 var(--pad);width:max-content;max-width:47%;position:relative;z-index:2}
+h1{font-size:clamp(50px,7.4vw,108px);line-height:.94;letter-spacing:-.015em;text-wrap:balance;overflow-wrap:anywhere}
+.sub{color:var(--soft);font-size:18px;max-width:36ch;margin-top:18px}
+#stage{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+.ground{margin-top:auto;height:124px;background:var(--skin);display:flex;justify-content:flex-end;padding:16px var(--pad) 0;position:relative}
+.ground a{text-align:center;text-decoration:none;font-size:14px;line-height:1.2;font-weight:600;padding:0 5px;overflow-wrap:anywhere;position:relative;z-index:2}
+.ground a:hover span{text-decoration:underline;text-underline-offset:3px}
+.num{display:block;font-size:36px;line-height:1;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.lid{transform:translateY(var(--o));animation:blink 6.5s infinite}
+@keyframes blink{0%,95.5%,100%{transform:translateY(var(--o))}97.7%{transform:translateY(0)}}
+.stalk{animation:rise 1s cubic-bezier(.16,1,.3,1) backwards}
+@keyframes rise{from{transform:translateY(var(--h))}}
+
+main{max-width:1180px;margin:0 auto;padding:0 var(--pad)}
+.umber{display:grid;grid-template-columns:92px 1fr;gap:6px 26px;align-items:center;margin-top:56px;padding:26px 32px;border-radius:22px;background:var(--tint)}
+.umber.bad{background:#ffebe8}
+.umber h2{font-size:34px;line-height:1.05;text-wrap:balance}
+.umber p{color:var(--soft);max-width:68ch;margin-top:6px}
+.app{display:grid;grid-template-columns:270px 1fr;gap:44px;padding:64px 0 56px;scroll-margin-top:0}
+.app+.app{border-top:2px solid var(--ink)}
+.who{align-self:start;position:sticky;top:28px}
+.who svg{display:block;width:84px;height:84px;margin-left:-4px}
+.who h2{font-size:38px;line-height:.98;margin-top:14px;overflow-wrap:anywhere}
+.who p{color:var(--soft);font-size:15px;margin-top:8px}
+.group{display:grid;grid-template-columns:112px 1fr;gap:20px;padding:22px 0;border-top:1px solid var(--line)}
+.group:first-child{border-top:0;padding-top:4px}
+.group h3{font-size:22px;line-height:1.15}
+.group ul{list-style:none;padding:0;display:grid;gap:20px}
+li{display:grid;grid-template-columns:1fr 48px;gap:0 18px}
+.what{font-weight:650;font-size:17px;line-height:1.35}
+.more{color:var(--soft);font-size:15px;overflow-wrap:anywhere;max-width:66ch}
+.fix{color:var(--fix);font-size:15px;margin-top:5px;display:flex;gap:8px}
+.fix svg{flex:none;width:16px;height:16px;margin-top:4px}
+.pts{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:17px}
+.none{color:var(--soft);max-width:52ch;align-self:center;font-size:17px}
+footer{background:var(--skin);margin-top:40px;border-top:4px solid var(--ink)}
+.notes{max-width:1180px;margin:0 auto;padding:52px var(--pad) 64px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:32px 52px}
+.notes h2{font-size:26px;line-height:1.05;margin-bottom:8px}
+
+@media(max-width:760px){
+  .hero{height:auto;min-height:0}.date{display:none}header{justify-content:space-between;padding-top:18px}
+  .say{max-width:none;width:auto;padding:34px var(--pad) 0}h1{font-size:clamp(44px,13.4vw,64px)}
+  .ground{margin-top:300px;height:116px}.ground a{font-size:13px;padding:0 3px}
+  .umber{grid-template-columns:1fr;padding:24px 22px;margin-top:32px}.umber svg{width:76px}
+  .app{grid-template-columns:1fr;gap:28px;padding:44px 0}.who{position:static}
+  .group{grid-template-columns:1fr;gap:10px}
+}
+@media(prefers-reduced-motion:reduce){.lid,.stalk{animation:none}html{scroll-behavior:auto}}
+@media print{button{display:none}.hero{height:760px}}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="hero" id="hero">
   <header><span class="logo">STALK</span><span class="date" id="date"></span><button id="save">Save a card to share</button></header>
-  <main>
-    <h1 id="h"></h1>
-    <p class="sub" id="sub"></p>
-    <div class="clip"><div class="field" id="field" aria-hidden="true"></div></div>
-    <nav class="names" id="names" aria-label="Apps found"></nav>
-    <div class="umber" id="umber"></div>
-    <div class="apps" id="apps"></div>
-  </main>
-  <footer>
-    <div><b>What the number means</b>How much access an app has on this PC, from 0 to 100. It adds up the points on the right. The same access costs every company the same points. It is not proof that anyone is spying.</div>
-    <div><b>What this cannot see</b>What is inside encrypted traffic, or what a company does with your data on its servers. Most Windows apps can also read any file your account can, without asking.</div>
-    <div><b>Where this report went</b>Nowhere. It is a file on your PC, and this page is blocked from using the network.<span id="nf"></span></div>
-  </footer>
+  <div class="say" id="say"><h1 id="h"></h1><p class="sub" id="sub"></p></div>
+  <svg id="stage" aria-hidden="true"></svg>
+  <nav class="ground" id="ground" aria-label="Apps found, by score"></nav>
 </div>
+<main><section class="umber" id="umber"></section><div id="apps"></div></main>
+<footer><div class="notes">
+  <div><h2>What the number means</h2>How much access an app has on this PC, from 0 to 100. It adds up the points on the right. The same access costs every company the same points. It is not proof that anyone is spying.</div>
+  <div><h2>What this cannot see</h2>What is inside encrypted traffic, or what a company does with your data on its servers. Most Windows apps can also read any file your account can, without asking.</div>
+  <div><h2>Where this report went</h2>Nowhere. It is a file on your PC, and this page is blocked from using the network.<span id="nf"></span></div>
+</div></footer>
 <script>
 const D = /*DATA*/null || {made:'',umber:-1,checked:[],apps:[]};
 const list = x => x == null ? [] : Array.isArray(x) ? x : [x];
 D.apps = list(D.apps); D.checked = list(D.checked); D.apps.forEach(a => a.findings = list(a.findings));
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const HOT = 50, top1 = D.apps[0], shown = D.apps.slice(0, 9), tall = Math.max(60, top1 ? top1.score : 0);
+const INK = '#0d1a12', SKIN = '#2fc35c', RED = '#e5362a', HOT = 50, top1 = D.apps[0];
 const short = n => n.length > 26 ? n.slice(0, 25).trim() + '\u2026' : n;
 
 $('date').textContent = D.made;
 $('h').textContent = !top1 ? 'No AI apps found here.' : top1.score ? short(top1.name) + ' can see the most.' : 'Your AI apps are asleep.';
 $('sub').textContent = top1 ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this PC. The taller the stalk, the more it has access to.` : 'STALK checked for ' + D.checked.join(', ') + '.';
 
-// Each app is an eye on a stalk. Height = score.
-const H = 430, eyes = [];
-shown.forEach((a, i) => {
-  const r = 27 + a.score * .16, h = 24 + a.score / tall * 310, y = H - h - r, lean = a.score ? (i % 2 ? 1 : -1) * (4 + a.score * .1) : 0, x = 75 + lean;
-  const hot = a.score >= HOT, iris = hot ? '#e23a2e' : '#22a94f', c = el('a', 'col'); c.href = '#app-' + i; c.tabIndex = -1;
-  const veins = hot ? [20, 75, 140, 205, 265, 325].map(d => { const t = d * Math.PI / 180, p = k => `${x + Math.cos(t) * r * k} ${y + Math.sin(t) * r * k}`; return `<path d="M${p(.95)}L${p(.7)}" stroke="#e23a2e" stroke-width="2.2" stroke-linecap="round"/>`; }).join('') : '';
-  const eye = a.score ? `<g class="lid" style="animation-delay:${(i * 1.37 % 5).toFixed(2)}s"><circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="#0f1412" stroke-width="4"/>${veins}<g class="pupil"><circle cx="${x}" cy="${y}" r="${r * .5}" fill="${iris}"/><circle cx="${x}" cy="${y}" r="${r * .27}" fill="#0f1412"/><circle cx="${x - r * .16}" cy="${y - r * .18}" r="${r * .1}" fill="#fff"/></g></g>`
-    : `<circle cx="${x}" cy="${y}" r="${r}" fill="#22a94f" stroke="#0f1412" stroke-width="4"/><path d="M${x - r * .6} ${y + 3}q${r * .6} ${r * .5} ${r * 1.2} 0" fill="none" stroke="#0f1412" stroke-width="4" stroke-linecap="round"/>`;
-  c.innerHTML = `<svg viewBox="0 0 150 ${H}"><g class="grow" style="--h:${h + r * 2}px;animation-delay:${i * .07}s"><path d="M75 ${H + 4}C75 ${H - h * .45} ${x - lean * 2} ${H - h * .55} ${x} ${y + r - 2}" fill="none" stroke="#0f1412" stroke-width="22" stroke-linecap="round"/><path d="M75 ${H + 4}C75 ${H - h * .45} ${x - lean * 2} ${H - h * .55} ${x} ${y + r - 2}" fill="none" stroke="#22a94f" stroke-width="14" stroke-linecap="round"/>${eye}</g></svg>`;
-  $('field').append(c);
-  const p = c.querySelector('.pupil'); if (p) eyes.push({ p, reach: r * .4 });
-  const n = el('a'); n.href = '#app-' + i; n.append(el('b', '', a.score), short(a.name)); $('names').append(n);
-});
-addEventListener('pointermove', e => eyes.forEach(o => {
-  const b = o.p.parentNode.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 140) * o.reach / d;
-  o.p.setAttribute('transform', `translate(${dx * k} ${dy * k})`);
-}));
-
-// Umber Finch: the hidden device check found in Claude Desktop in December 2026.
-const U = { '-1': null, 0: ['No trace of Umber Finch', 'Claude Desktop is here, but we found no record of its hidden device check. Old logs get deleted, so this is a good sign, not proof.'],
-  1: ['Umber Finch was switched on for you', 'Claude Desktop saved a record of its hidden device check, but nothing shows that it started.'], 2: ['Umber Finch started on this PC', 'The hidden device check in Claude Desktop was unlocked and launched here.'], 3: ['Umber Finch ran on this PC', 'The hidden device check in Claude Desktop ran, and the server accepted its report.'] }[D.umber];
-if (U) { $('umber').append(el('b', '', U[0]), el('p', '', U[1])); if (D.umber > 0) $('umber').classList.add('bad'); } else $('umber').remove();
-
-D.apps.forEach((a, i) => {
-  const s = el('section', 'app'), l = el('div'), u = el('ul'); s.id = 'app-' + i;
-  l.append(el('h2', '', a.name), el('p', 'by', a.by), el('p', 'big' + (a.score >= HOT ? ' hot' : ''), a.score));
-  a.findings.forEach(f => {
-    const li = el('li'), m = el('div'), v = f.verb[0] + f.verb.slice(1).toLowerCase();
-    m.append(el('p', 'what', f.what)); if (f.more) m.append(el('p', 'more', f.more)); if (f.fix) m.append(el('p', 'fix', f.fix));
-    li.append(el('span', 'verb', v), m, el('span', 'pts', '+' + f.pts)); u.append(li);
+// ---- Drawing. An eye opens wider the more its app can reach: 0 sleeps, 50 and up turns red.
+let uid = 0;
+const look = (x, y, r, at) => { const dx = at[0] - x, dy = at[1] - y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 160) * r * .3 / d; return `translate(${(dx * k).toFixed(1)} ${(dy * k).toFixed(1)})`; };
+function eye(x, y, r, score, at, i) {
+  const R = r * .78, id = 'e' + uid++, hot = score >= HOT, open = hot ? 1.25 : .72 + score / HOT * .34;
+  if (!score) return `<circle cx="${x}" cy="${y}" r="${r}" fill="${SKIN}" stroke="${INK}" stroke-width="4"/><path d="M${x - r * .55} ${y}q${r * .55} ${r * .5} ${r * 1.1} 0M${x - r * .3} ${y + r * .24}l${-r * .1} ${r * .2}M${x} ${y + r * .3}v${r * .2}M${x + r * .3} ${y + r * .24}l${r * .1} ${r * .2}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`;
+  const vein = hot ? [15, 62, 118, 165, 208, 250, 292, 335].map((d, k) => { const t = d * Math.PI / 180, p = (q, o) => `${(x + Math.cos(t + o) * R * q).toFixed(1)} ${(y + Math.sin(t + o) * R * q).toFixed(1)}`; return `<path d="M${p(1, 0)}L${p(.84, .09)}L${p(k % 2 ? .7 : .62, -.05)}"/>`; }).join('') : '';
+  return `<clipPath id="${id}"><circle cx="${x}" cy="${y}" r="${R}"/></clipPath>
+  <circle cx="${x}" cy="${y}" r="${r}" fill="${SKIN}" stroke="${INK}" stroke-width="4"/>
+  <g clip-path="url(#${id})"><circle cx="${x}" cy="${y}" r="${R}" fill="#fff"/><g fill="none" stroke="${RED}" stroke-width="${r * .055}" stroke-linecap="round" stroke-linejoin="round">${vein}</g>
+  <g class="pupil" data-x="${x}" data-y="${y}" data-r="${r}" transform="${look(x, y, r, at)}"><circle cx="${x}" cy="${y}" r="${r * .43}" fill="${hot ? RED : '#138a41'}"/><circle cx="${x}" cy="${y}" r="${r * .25}" fill="${INK}"/><circle cx="${x - r * .14}" cy="${y - r * .16}" r="${r * .09}" fill="#fff"/></g>
+  <g class="lid" style="--o:${(-2.3 * R * open).toFixed(1)}px;animation-delay:${(i * 1.7 % 6).toFixed(1)}s"><path d="M${x - R * 1.2} ${y - R * 1.4}V${y + R * .8}Q${x} ${y + R * 1.9} ${x + R * 1.2} ${y + R * .8}V${y - R * 1.4}Z" fill="${SKIN}" stroke="${INK}" stroke-width="4"/></g></g>
+  <circle cx="${x}" cy="${y}" r="${R}" fill="none" stroke="${INK}" stroke-width="3"/>`;
+}
+// One creature: every stalk grows out of the same green ground.
+function creature(apps, W, G, colX, scale, at, big = 1) {
+  let s = `<path d="M0 ${G}H${W}" stroke="${INK}" stroke-width="4"/>`;
+  apps.forEach((a, i) => {
+    const r = (25 + a.score * .2) * big, h = 26 + a.score * scale, x0 = colX(i), room = Math.max(0, (colX(1) - colX(0)) / 2 - r - 5), lean = (i % 2 ? -1 : 1) * Math.min(20 * big, a.score * .32 * big, room), x = x0 + lean, y = G - h - r * .9, w = 11 * big, f = w + 17, b = Math.min(34, h * .5), m = (y + G) / 2, t = y + r * .8;
+    const edge = `M${x0 - f} ${G}Q${x0 - w} ${G} ${x0 - w} ${G - b}C${x0 - w} ${m} ${x - w * .85} ${m} ${x - w * .85} ${t}`, back = `${x + w * .85} ${t}C${x + w * .85} ${m} ${x0 + w} ${m} ${x0 + w} ${G - b}Q${x0 + w} ${G} ${x0 + f} ${G}`;
+    s += `<g class="stalk" style="--h:${(h + r * 2.2).toFixed()}px;animation-delay:${(i * .06).toFixed(2)}s"><path d="${edge}L${back}V${G + 6}H${x0 - f}Z" fill="${SKIN}"/><path d="${edge}M${back}" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>${eye(x, y, r, a.score, at, i)}</g>`;
   });
-  s.append(l, a.findings.length ? u : el('p', 'none', 'Installed, but not running, not starting by itself, and holding none of the access we check for.'));
+  return s;
+}
+
+function layout() {
+  const W = innerWidth > document.documentElement.clientWidth ? document.documentElement.clientWidth : innerWidth, narrow = W <= 760;
+  const n = narrow ? 4 : W < 1100 ? 7 : 10, apps = D.apps.slice(0, n).reverse(), nav = $('ground');
+  nav.replaceChildren(...apps.map(a => { const l = el('a'); l.href = '#app-' + D.apps.indexOf(a); l.append(el('b', 'num', a.score), el('span', '', short(a.name))); return l; }));
+  const pad = parseFloat(getComputedStyle(nav).paddingLeft), cw = Math.min(150, (W - pad * 2) / Math.max(1, apps.length));
+  [...nav.children].forEach(c => c.style.width = cw + 'px');
+  const o = $('hero').getBoundingClientRect(), G = nav.getBoundingClientRect().top - o.top, t = $('say').getBoundingClientRect(), head = document.querySelector('header').getBoundingClientRect().bottom - o.top;
+  const colX = i => W - pad - cw * (Math.max(1, apps.length) - i - .5), big = Math.min(1.25, cw / 104);
+  // One scale for everyone, small enough that no stalk covers the headline.
+  let scale = 9;
+  apps.forEach((a, i) => { if (!a.score) return; const R = (25 + a.score * .2) * big, under = colX(i) - R - 24 < t.right; scale = Math.min(scale, (G - (under ? t.bottom - o.top + 14 : head + 14) - R * 1.9 - 26) / a.score); });
+  const at = [t.left + t.width * .45, t.top - o.top + t.height * .4], s = $('stage');
+  s.setAttribute('viewBox', `0 0 ${W} ${o.height}`); s.innerHTML = creature(top1 ? apps : [{ score: 0 }], W, G, colX, Math.max(.8, scale), at, big);
+}
+layout(); document.fonts && document.fonts.ready.then(layout);
+let lastW = innerWidth, lastH = innerHeight;
+addEventListener('resize', () => { if (innerWidth === lastW && (innerWidth <= 760 || innerHeight === lastH)) return; lastW = innerWidth; lastH = innerHeight; layout(); document.querySelectorAll('.stalk').forEach(g => g.style.animation = 'none'); });
+addEventListener('pointermove', e => { const o = $('hero').getBoundingClientRect(); if (o.bottom < 0) return; document.querySelectorAll('#stage .pupil').forEach(p => p.setAttribute('transform', look(+p.dataset.x, +p.dataset.y, +p.dataset.r, [e.clientX - o.left, e.clientY - o.top]))); }, { passive: true });
+
+// ---- Umber Finch: the hidden device check found in Claude Desktop in December 2026.
+const U = { 0: ['No trace of Umber Finch', 'Claude Desktop is here, but we found no record of its hidden device check. Old logs get deleted, so this is a good sign, not proof.'],
+  1: ['Umber Finch was switched on for you', 'Claude Desktop saved a record of its hidden device check, but nothing shows that it started.'], 2: ['Umber Finch started on this PC', 'The hidden device check in Claude Desktop was unlocked and launched here.'], 3: ['Umber Finch ran on this PC', 'The hidden device check in Claude Desktop ran, and the server accepted its report.'] }[D.umber];
+if (U) {
+  const t = el('div'); t.append(el('h2', '', U[0]), el('p', '', U[1]));
+  $('umber').innerHTML = `<svg viewBox="0 0 92 84" aria-hidden="true" stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M40 68v12M52 68v12" fill="none"/><path d="M22 50 4 66l24-2z" fill="#7a4a24"/><path d="M18 46C18 26 34 8 54 8c15 0 24 11 24 25 0 22-15 37-34 37-15 0-26-9-26-24z" fill="#a86a38"/><path d="M76 24l14 8-13 6z" fill="#f3b23c"/><path d="M26 44c10-6 22-4 28 6-8 10-22 10-28-6z" fill="#7a4a24"/><circle cx="62" cy="27" r="8.5" fill="#fff" stroke-width="3"/><circle cx="64" cy="27" r="3.4" fill="${INK}" stroke="none"/></svg>`;
+  $('umber').append(t); if (D.umber > 0) $('umber').classList.add('bad');
+} else $('umber').remove();
+
+// ---- The list
+const VERBS = { SEES: 'Sees', TOUCHES: 'Touches', 'TALKS TO': 'Talks to', KEEPS: 'Keeps', RUNS: 'Runs' };
+D.apps.forEach((a, i) => {
+  const s = el('section', 'app'), who = el('div', 'who'), body = el('div'); s.id = 'app-' + i;
+  who.innerHTML = `<svg viewBox="0 0 84 84" aria-hidden="true">${eye(42, 42, 38, a.score, [600, 60], i)}</svg>`;
+  who.append(el('h2', '', a.name), el('p', '', `${a.by}, ${a.score} out of 100`));
+  Object.keys(VERBS).forEach(v => {
+    const f = a.findings.filter(f => f.verb === v); if (!f.length) return;
+    const g = el('div', 'group'), u = el('ul');
+    f.forEach(f => {
+      const li = el('li'), m = el('div'); m.append(el('p', 'what', f.what)); if (f.more) m.append(el('p', 'more', f.more));
+      if (f.fix) { const x = el('p', 'fix'); x.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h11M9 4l4 4-4 4"/></svg>'; x.append(el('span', '', f.fix)); m.append(x); }
+      li.append(m, el('span', 'pts', '+' + f.pts)); u.append(li);
+    });
+    g.append(el('h3', '', VERBS[v]), u); body.append(g);
+  });
+  s.append(who, a.findings.length ? body : el('p', 'none', 'Installed, but not running, not starting by itself, and holding none of the access we check for.'));
   $('apps').append(s);
 });
 if (top1 && D.checked.length) $('nf').textContent = ' Also checked and not found: ' + D.checked.join(', ') + '.';
 
-// The card holds app names and scores only. No paths, no tool names, no user name.
-$('save').hidden = !top1;
-$('save').onclick = () => {
-  const c = document.createElement('canvas'), g = c.getContext('2d'), W = 1600, T = 900, S = D.apps.slice(0, 7), F = '"Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif';
-  c.width = W; c.height = T; g.fillStyle = '#fff'; g.fillRect(0, 0, W, T);
-  const text = (t, x, y, f, col, al) => { g.font = f + ' ' + F; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
-  const dot = (x, y, r, f, s) => { g.beginPath(); g.arc(x, y, r, 0, 7); if (f) { g.fillStyle = f; g.fill(); } if (s) { g.lineWidth = 7; g.strokeStyle = s; g.stroke(); } };
-  text('STALK', 80, 118, '900 52px', '#0f1412'); text('what my AI apps can see', W - 80, 116, '500 34px', '#5a645f', 'right');
-  const base = 730, cw = (W - 160) / S.length;
+// ---- The share card: app names and scores only. No paths, no tool names, no user name.
+async function card() {
+  const K = 1.6, W = 1000, H = 562.5, G = 456, S = D.apps.slice(0, 7).reverse(), cw = Math.min(150, 920 / S.length), colX = i => W - 40 - cw * (S.length - i - .5), big = 1.12;
+  let scale = 9; S.forEach((a, i) => { if (!a.score) return; const R = (25 + a.score * .2) * big; scale = Math.min(scale, (G - (colX(i) - R < 440 ? 210 : 24) - R * 1.9 - 26) / a.score); });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * K}" height="${H * K}" viewBox="0 0 ${W} ${H}"><style>.lid{transform:translateY(var(--o))}</style><rect width="${W}" height="${H}" fill="#fff"/><rect y="${G}" width="${W}" height="200" fill="${SKIN}"/>${creature(S, W, G, colX, Math.max(.8, scale), [200, 120], big)}</svg>`;
+  const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(svg); await im.decode();
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W * K; c.height = H * K; g.drawImage(im, 0, 0); g.scale(K, K);
+  const text = (t, x, y, size, w, col, al, wide) => { g.font = `${w} ${size}px ${wide ? 'Onest,"Segoe UI",sans-serif' : 'Anybody,"Arial Narrow",sans-serif'}`; if ('fontStretch' in g) g.fontStretch = wide ? 'normal' : 'condensed'; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); return g.measureText(t).width; };
+  text('STALK', 38, 142, 138, 900, INK); text('What my AI apps can see', 42, 186, 27, 600, '#4f5f55', 'left', 1);
   S.forEach((a, i) => {
-    const x0 = 80 + cw * (i + .5), r = 38 + a.score * .24, h = 24 + a.score / tall * 440, ln = a.score ? (i % 2 ? 1 : -1) * (6 + a.score * .14) : 0, x = x0 + ln, y = base - h - r;
-    for (const [w, col] of [[32, '#0f1412'], [20, '#22a94f']]) { g.beginPath(); g.moveTo(x0, base); g.bezierCurveTo(x0, base - h * .45, x - ln * 2, base - h * .55, x, y + r - 3); g.lineWidth = w; g.strokeStyle = col; g.stroke(); }
-    const hot = a.score >= HOT, px = (W / 2 - x) / W * r * .8, py = r * .3;
-    dot(x, y, r, a.score ? '#fff' : '#22a94f', '#0f1412');
-    if (a.score) { dot(x + px, y + py, r * .5, hot ? '#e23a2e' : '#22a94f'); dot(x + px, y + py, r * .27, '#0f1412'); dot(x + px - r * .16, y + py - r * .18, r * .1, '#fff'); }
-    else { g.beginPath(); g.moveTo(x - r * .6, y + 4); g.quadraticCurveTo(x, y + r * .5, x + r * .6, y + 4); g.lineWidth = 7; g.strokeStyle = '#0f1412'; g.stroke(); }
-    text(a.score, x0, base + 68, '800 50px', hot ? '#e23a2e' : '#0f1412', 'center');
-    let n = a.name.replace(/ \(.*\)$/, ''), px2 = 27; g.font = '600 27px ' + F; while (g.measureText(n).width > cw - 14 && px2 > 17) g.font = `600 ${--px2}px ` + F;
-    while (g.measureText(n).width > cw - 14 && n.length > 4) n = n.slice(0, -2).trim() + '\u2026';
-    text(n, x0, base + 112, `600 ${px2}px`, '#0f1412', 'center');
+    text(a.score, colX(i), G + 46, 38, 850, INK, 'center');
+    const words = short(a.name).split(' '), lines = ['']; g.font = '600 15.5px Onest,"Segoe UI",sans-serif'; if ('fontStretch' in g) g.fontStretch = 'normal';
+    words.forEach(w => { const l = lines.length - 1, t = (lines[l] + ' ' + w).trim(); if (lines[l] && g.measureText(t).width > cw - 10) lines.push(w); else lines[l] = t; });
+    lines.slice(0, 2).forEach((l, k) => text(l, colX(i), G + 70 + k * 18, 15.5, 600, INK, 'center', 1));
   });
-  g.fillStyle = '#0f1412'; g.fillRect(80, base, W - 160, 6);
-  c.toBlob(b => { const a = el('a'); a.href = URL.createObjectURL(b); a.download = 'stalk-card.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  return new Promise(r => c.toBlob(r));
+}
+$('save').hidden = !top1;
+$('save').onclick = async () => {
+  const b = $('save'), was = b.textContent;
+  try { const a = el('a'); a.href = URL.createObjectURL(await card()); a.download = 'stalk-card.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); b.textContent = 'Saved to Downloads'; }
+  catch { b.textContent = 'Could not save. Take a screenshot.'; }
+  setTimeout(() => b.textContent = was, 2600);
 };
 </script>
 </body>

@@ -4,14 +4,18 @@
 
 STALK looks at your Windows PC and shows what each AI app has access to: your camera and mic, your browser, the tools plugged into it, the chat logs it leaves on disk, and who it is talking to right now. Each app is an eye on a stalk. The taller the stalk, the more it can reach.
 
-![Sample report](docs/preview.png)
+![Eyes on stalks follow the cursor. The tallest one is the app with the most access.](docs/stalk.gif)
+
+Every line says what the app can reach, how many points that costs, and how to turn it off.
+
+![Sample details for one app](docs/details.png)
 
 <sub>Sample data, not a real PC.</sub>
 
 ## Run it
 
 1. [Download the ZIP](../../archive/refs/heads/main.zip) and unzip it.
-2. Read `stalk.ps1`. It is about 270 lines, with comments.
+2. Read `stalk.ps1`. It is about 260 lines, with comments. `report.html` is the page your results go into.
 3. Open PowerShell in that folder and run:
 
 ```powershell
@@ -31,11 +35,15 @@ You should not run a stranger's script because they said it is safe. So:
   ```
 
 - **It writes one file**, `stalk-report.html`. Search the script for `WriteAllText`. There is one.
-- **The report cannot phone home either.** Its `Content-Security-Policy` blocks every network request.
+- **The report cannot phone home either.** Its `Content-Security-Policy` blocks every network request. The two fonts load from the `fonts` folder.
 - **It does not open your chats.** It counts the log files and adds up their size.
 - **Not comfortable yet?** Turn off your Wi-Fi first. Everything except the live connections still works.
 
-Your report lists the names of your own tools, so look before you share it. The **Save a card** button makes an image with app names and scores only.
+## Share it
+
+Your report lists the names of your own tools, so look before you post a screenshot. The **Save a card to share** button makes an image with app names and scores only:
+
+![Sample share card](docs/card.png)
 
 ## What it checks
 
@@ -67,5 +75,7 @@ Windows only for now.
 ## Credits
 
 The Umber Finch file names and log line come from [LayoutXML/Umber-Finch-check](https://github.com/LayoutXML/Umber-Finch-check), which goes deeper on that one question.
+
+The fonts are [Anybody](https://fonts.google.com/specimen/Anybody) and [Onest](https://fonts.google.com/specimen/Onest), both under the SIL Open Font License.
 
 MIT licensed. Not affiliated with any company named here.
