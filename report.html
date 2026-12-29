@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- This line stops the page from loading or sending anything over the network. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STALK report</title>
+<style>
+:root{--ink:#0f1412;--soft:#5a645f;--line:#e3e8e5;--stalk:#22a94f;--hot:#e23a2e;--tint:#f3f7f4}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:#fff;color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",-apple-system,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+header{display:flex;align-items:center;gap:16px;padding:22px 0}
+.logo{font-weight:900;font-size:24px;letter-spacing:-.04em}
+.date{color:var(--soft);font-size:14px;margin-right:auto}
+button{font:600 15px/1 inherit;font-family:inherit;background:var(--ink);color:#fff;border:0;border-radius:99px;padding:13px 22px;cursor:pointer}
+button:hover{background:#2b3330}
+:focus-visible{outline:3px solid var(--stalk);outline-offset:3px;border-radius:8px}
+button:focus-visible{border-radius:99px}
+h1{font-size:clamp(38px,6vw,76px);line-height:1;letter-spacing:-.045em;font-weight:800;max-width:15ch;margin:34px 0 14px;text-wrap:balance;overflow-wrap:anywhere}
+.sub{color:var(--soft);font-size:18px;max-width:56ch}
+.field{display:flex;align-items:flex-end;justify-content:center;margin-top:8px;border-bottom:3px solid var(--ink)}
+.col{flex:1 1 0;min-width:0;max-width:150px;display:block}
+.col svg{display:block;width:100%;height:auto;overflow:visible}
+.names{display:flex;justify-content:center;padding:14px 0 0}
+.names a{flex:1 1 0;min-width:0;max-width:150px;text-align:center;font-size:14px;line-height:1.25;font-weight:600;color:inherit;text-decoration:none;padding:0 6px;overflow-wrap:anywhere}
+.names a:hover{text-decoration:underline;text-underline-offset:3px}
+.names b{display:block;font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.lid{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.06)}}
+.grow{animation:grow .9s cubic-bezier(.2,.9,.25,1) backwards}
+@keyframes grow{from{transform:translateY(var(--h))}}
+.clip{overflow:hidden}
+.umber{margin:44px 0 0;padding:20px 24px;border-radius:16px;background:var(--tint);display:flex;gap:6px 18px;flex-wrap:wrap;align-items:baseline}
+.umber.bad{background:#fdeeec}
+.umber p{color:var(--soft);flex:1 1 380px}
+.app{display:grid;grid-template-columns:250px 1fr;gap:28px;padding:44px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.apps{margin-top:56px}
+.app h2{font-size:26px;line-height:1.1;letter-spacing:-.03em;overflow-wrap:anywhere}
+.by{color:var(--soft);font-size:14px;margin-top:6px}
+.big{font-size:60px;font-weight:800;letter-spacing:-.05em;line-height:1;margin-top:14px;font-variant-numeric:tabular-nums}
+.big.hot{color:var(--hot)}
+ul{list-style:none;padding:0}
+li{display:grid;grid-template-columns:84px 1fr 44px;gap:16px;padding:13px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0;padding-top:2px}
+.verb{font-size:14px;color:var(--soft);padding-top:1px}
+.what{font-weight:600}
+.more{color:var(--soft);font-size:14.5px;overflow-wrap:anywhere}
+.fix{font-size:14.5px;margin-top:3px;color:#157a38}
+.pts{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.none{color:var(--soft)}
+footer{border-top:1px solid var(--line);margin-top:10px;padding:34px 0 70px;color:var(--soft);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:26px 44px;font-size:15px}
+footer b{display:block;color:var(--ink);margin-bottom:3px}
+@media(max-width:720px){.wrap{padding:0 18px}.date{display:none}header{justify-content:space-between}.app{grid-template-columns:1fr;gap:18px}.col:nth-child(n+6),.names a:nth-child(n+6){display:none}li{grid-template-columns:1fr 40px}.verb{grid-column:1/-1;margin-bottom:-10px}.names a{font-size:12.5px;padding:0 3px}}
+@media(prefers-reduced-motion:reduce){.lid,.grow{animation:none}html{scroll-behavior:auto}}
+@media print{button{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><span class="logo">STALK</span><span class="date" id="date"></span><button id="save">Save a card to share</button></header>
+  <main>
+    <h1 id="h"></h1>
+    <p class="sub" id="sub"></p>
+    <div class="clip"><div class="field" id="field" aria-hidden="true"></div></div>
+    <nav class="names" id="names" aria-label="Apps found"></nav>
+    <div class="umber" id="umber"></div>
+    <div class="apps" id="apps"></div>
+  </main>
+  <footer>
+    <div><b>What the number means</b>How much access an app has on this PC, from 0 to 100. It adds up the points on the right. The same access costs every company the same points. It is not proof that anyone is spying.</div>
+    <div><b>What this cannot see</b>What is inside encrypted traffic, or what a company does with your data on its servers. Most Windows apps can also read any file your account can, without asking.</div>
+    <div><b>Where this report went</b>Nowhere. It is a file on your PC, and this page is blocked from using the network.<span id="nf"></span></div>
+  </footer>
+</div>
+<script>
+const D = /*DATA*/null || {made:'',umber:-1,checked:[],apps:[]};
+const list = x => x == null ? [] : Array.isArray(x) ? x : [x];
+D.apps = list(D.apps); D.checked = list(D.checked); D.apps.forEach(a => a.findings = list(a.findings));
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const HOT = 50, top1 = D.apps[0], shown = D.apps.slice(0, 9), tall = Math.max(60, top1 ? top1.score : 0);
+const short = n => n.length > 26 ? n.slice(0, 25).trim() + '\u2026' : n;
+
+$('date').textContent = D.made;
+$('h').textContent = !top1 ? 'No AI apps found here.' : top1.score ? short(top1.name) + ' can see the most.' : 'Your AI apps are asleep.';
+$('sub').textContent = top1 ? `We found ${D.apps.length} AI ${D.apps.length === 1 ? 'app' : 'apps and extensions'} on this PC. The taller the stalk, the more it has access to.` : 'STALK checked for ' + D.checked.join(', ') + '.';
+
+// Each app is an eye on a stalk. Height = score.
+const H = 430, eyes = [];
+shown.forEach((a, i) => {
+  const r = 27 + a.score * .16, h = 24 + a.score / tall * 310, y = H - h - r, lean = a.score ? (i % 2 ? 1 : -1) * (4 + a.score * .1) : 0, x = 75 + lean;
+  const hot = a.score >= HOT, iris = hot ? '#e23a2e' : '#22a94f', c = el('a', 'col'); c.href = '#app-' + i; c.tabIndex = -1;
+  const veins = hot ? [20, 75, 140, 205, 265, 325].map(d => { const t = d * Math.PI / 180, p = k => `${x + Math.cos(t) * r * k} ${y + Math.sin(t) * r * k}`; return `<path d="M${p(.95)}L${p(.7)}" stroke="#e23a2e" stroke-width="2.2" stroke-linecap="round"/>`; }).join('') : '';
+  const eye = a.score ? `<g class="lid" style="animation-delay:${(i * 1.37 % 5).toFixed(2)}s"><circle cx="${x}" cy="${y}" r="${r}" fill="#fff" stroke="#0f1412" stroke-width="4"/>${veins}<g class="pupil"><circle cx="${x}" cy="${y}" r="${r * .5}" fill="${iris}"/><circle cx="${x}" cy="${y}" r="${r * .27}" fill="#0f1412"/><circle cx="${x - r * .16}" cy="${y - r * .18}" r="${r * .1}" fill="#fff"/></g></g>`
+    : `<circle cx="${x}" cy="${y}" r="${r}" fill="#22a94f" stroke="#0f1412" stroke-width="4"/><path d="M${x - r * .6} ${y + 3}q${r * .6} ${r * .5} ${r * 1.2} 0" fill="none" stroke="#0f1412" stroke-width="4" stroke-linecap="round"/>`;
+  c.innerHTML = `<svg viewBox="0 0 150 ${H}"><g class="grow" style="--h:${h + r * 2}px;animation-delay:${i * .07}s"><path d="M75 ${H + 4}C75 ${H - h * .45} ${x - lean * 2} ${H - h * .55} ${x} ${y + r - 2}" fill="none" stroke="#0f1412" stroke-width="22" stroke-linecap="round"/><path d="M75 ${H + 4}C75 ${H - h * .45} ${x - lean * 2} ${H - h * .55} ${x} ${y + r - 2}" fill="none" stroke="#22a94f" stroke-width="14" stroke-linecap="round"/>${eye}</g></svg>`;
+  $('field').append(c);
+  const p = c.querySelector('.pupil'); if (p) eyes.push({ p, reach: r * .4 });
+  const n = el('a'); n.href = '#app-' + i; n.append(el('b', '', a.score), short(a.name)); $('names').append(n);
+});
+addEventListener('pointermove', e => eyes.forEach(o => {
+  const b = o.p.parentNode.getBoundingClientRect(), dx = e.clientX - b.left - b.width / 2, dy = e.clientY - b.top - b.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 140) * o.reach / d;
+  o.p.setAttribute('transform', `translate(${dx * k} ${dy * k})`);
+}));
+
+// Umber Finch: the hidden device check found in Claude Desktop in December 2026.
+const U = { '-1': null, 0: ['No trace of Umber Finch', 'Claude Desktop is here, but we found no record of its hidden device check. Old logs get deleted, so this is a good sign, not proof.'],
+  1: ['Umber Finch was switched on for you', 'Claude Desktop saved a record of its hidden device check, but nothing shows that it started.'], 2: ['Umber Finch started on this PC', 'The hidden device check in Claude Desktop was unlocked and launched here.'], 3: ['Umber Finch ran on this PC', 'The hidden device check in Claude Desktop ran, and the server accepted its report.'] }[D.umber];
+if (U) { $('umber').append(el('b', '', U[0]), el('p', '', U[1])); if (D.umber > 0) $('umber').classList.add('bad'); } else $('umber').remove();
+
+D.apps.forEach((a, i) => {
+  const s = el('section', 'app'), l = el('div'), u = el('ul'); s.id = 'app-' + i;
+  l.append(el('h2', '', a.name), el('p', 'by', a.by), el('p', 'big' + (a.score >= HOT ? ' hot' : ''), a.score));
+  a.findings.forEach(f => {
+    const li = el('li'), m = el('div'), v = f.verb[0] + f.verb.slice(1).toLowerCase();
+    m.append(el('p', 'what', f.what)); if (f.more) m.append(el('p', 'more', f.more)); if (f.fix) m.append(el('p', 'fix', f.fix));
+    li.append(el('span', 'verb', v), m, el('span', 'pts', '+' + f.pts)); u.append(li);
+  });
+  s.append(l, a.findings.length ? u : el('p', 'none', 'Installed, but not running, not starting by itself, and holding none of the access we check for.'));
+  $('apps').append(s);
+});
+if (top1 && D.checked.length) $('nf').textContent = ' Also checked and not found: ' + D.checked.join(', ') + '.';
+
+// The card holds app names and scores only. No paths, no tool names, no user name.
+$('save').hidden = !top1;
+$('save').onclick = () => {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), W = 1600, T = 900, S = D.apps.slice(0, 7), F = '"Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif';
+  c.width = W; c.height = T; g.fillStyle = '#fff'; g.fillRect(0, 0, W, T);
+  const text = (t, x, y, f, col, al) => { g.font = f + ' ' + F; g.fillStyle = col; g.textAlign = al || 'left'; g.fillText(t, x, y); };
+  const dot = (x, y, r, f, s) => { g.beginPath(); g.arc(x, y, r, 0, 7); if (f) { g.fillStyle = f; g.fill(); } if (s) { g.lineWidth = 7; g.strokeStyle = s; g.stroke(); } };
+  text('STALK', 80, 118, '900 52px', '#0f1412'); text('what my AI apps can see', W - 80, 116, '500 34px', '#5a645f', 'right');
+  const base = 730, cw = (W - 160) / S.length;
+  S.forEach((a, i) => {
+    const x0 = 80 + cw * (i + .5), r = 38 + a.score * .24, h = 24 + a.score / tall * 440, ln = a.score ? (i % 2 ? 1 : -1) * (6 + a.score * .14) : 0, x = x0 + ln, y = base - h - r;
+    for (const [w, col] of [[32, '#0f1412'], [20, '#22a94f']]) { g.beginPath(); g.moveTo(x0, base); g.bezierCurveTo(x0, base - h * .45, x - ln * 2, base - h * .55, x, y + r - 3); g.lineWidth = w; g.strokeStyle = col; g.stroke(); }
+    const hot = a.score >= HOT, px = (W / 2 - x) / W * r * .8, py = r * .3;
+    dot(x, y, r, a.score ? '#fff' : '#22a94f', '#0f1412');
+    if (a.score) { dot(x + px, y + py, r * .5, hot ? '#e23a2e' : '#22a94f'); dot(x + px, y + py, r * .27, '#0f1412'); dot(x + px - r * .16, y + py - r * .18, r * .1, '#fff'); }
+    else { g.beginPath(); g.moveTo(x - r * .6, y + 4); g.quadraticCurveTo(x, y + r * .5, x + r * .6, y + 4); g.lineWidth = 7; g.strokeStyle = '#0f1412'; g.stroke(); }
+    text(a.score, x0, base + 68, '800 50px', hot ? '#e23a2e' : '#0f1412', 'center');
+    let n = a.name.replace(/ \(.*\)$/, ''), px2 = 27; g.font = '600 27px ' + F; while (g.measureText(n).width > cw - 14 && px2 > 17) g.font = `600 ${--px2}px ` + F;
+    while (g.measureText(n).width > cw - 14 && n.length > 4) n = n.slice(0, -2).trim() + '\u2026';
+    text(n, x0, base + 112, `600 ${px2}px`, '#0f1412', 'center');
+  });
+  g.fillStyle = '#0f1412'; g.fillRect(80, base, W - 160, 6);
+  c.toBlob(b => { const a = el('a'); a.href = URL.createObjectURL(b); a.download = 'stalk-card.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+};
+</script>
+</body>
+</html>
