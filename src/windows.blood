@@ -1,0 +1,482 @@
+/// Everything TATTLE asks Windows, in one file. It only reads.
+namespace tattle
+
+/// One value in a registry key. Text for strings, `number` for numbers, `raw` for the bytes.
+pub struct RegValue { pub name: str, pub text: str = "", pub number: u64 = 0, pub raw: Vec<u8> = [] }
+/// A running program. `window` is true when you can see one of its windows.
+pub struct Program { pub id: u32, pub path: str, pub memory: u64 = 0, pub window: bool = false }
+/// An open connection, or a port that waits for one.
+pub struct Connection { pub program: u32, pub listening: bool, pub local: str, pub port: u64, pub remote: str }
+/// An address and the name Windows looked up to get it.
+pub struct KnownName { pub address: str, pub name: str }
+/// Something that starts by itself.
+pub struct Startup { pub label: str, pub command: str }
+
+/// What TATTLE may ask about your PC. Tests use a made-up PC instead.
+pub service Pc {
+    fn keys(path: str) -> Vec<str>
+    fn values(path: str) -> Vec<RegValue>
+    fn programs() -> Vec<Program>
+    fn connections() -> Vec<Connection>
+    fn known_names() -> Vec<KnownName>
+    fn scheduled_tasks() -> Vec<Startup>
+    /// "29 Dec 2026, 14:05" in your time zone. 0 means now.
+    fn when(file_time: u64) -> str
+}
+
+/// How the terminal was set up before TATTLE, so it can be put back.
+@derive(Copy)
+pub struct Before { priv keys: u32, priv screen: u32, priv text: u32 }
+/// `code` is the number Windows gives the key, `letter` is what it types.
+@derive(Copy)
+pub struct Key { pub code: u32, pub letter: u32 }
+
+/// The terminal window, and opening the report in your browser.
+pub service Screen {
+    /// Switches the terminal to colours and single keys. None when it cannot do that.
+    fn start() -> Option<Before>
+    fn stop(before: Before)
+    /// Columns and rows.
+    fn size() -> (i64, i64)
+    /// The next key, or None after `wait` milliseconds or when the window changed size.
+    fn key(wait: u32) -> Option<Key>
+    fn open(file: str)
+}
+
+/// SYSTEMTIME.
+@derive(Copy) @repr(C)
+pub struct Clock { year: u16, month: u16, weekday: u16, day: u16, hour: u16, minute: u16, second: u16, ms: u16 }
+
+@derive(Copy) @repr(transparent)
+priv struct Handle { priv at: u64 }
+@derive(Copy) @repr(C)
+priv struct Inputs { items: [std.sys.WinInputRecord; 32] }
+
+pub extern service Windows {
+    priv fn reg_open(root: u64, @ptr path: [u16], options: u32, access: u32, mut key: u64) -> i32 = "RegOpenKeyExW"
+    priv fn reg_key(key: u64, i: u32, @ptr mut name: [u16], mut len: u32, r: u64, class: u64, class_len: u64, time: u64) -> i32 = "RegEnumKeyExW"
+    priv fn reg_value(key: u64, i: u32, @ptr mut name: [u16], mut len: u32, r: u64, mut kind: u32, @ptr mut data: [u8], mut size: u32) -> i32 = "RegEnumValueW"
+    priv fn reg_close(key: u64) -> i32 = "RegCloseKey"
+
+    priv fn process_ids(@ptr mut ids: [u32], size: u32, mut used: u32) -> i32 = "K32EnumProcesses"
+    priv fn open_process(access: u32, inherit: i32, id: u32) -> u64 = "OpenProcess"
+    priv fn process_path(process: u64, flags: u32, @ptr mut path: [u16], mut len: u32) -> i32 = "QueryFullProcessImageNameW"
+    priv fn process_memory(process: u64, @ptr mut counters: [u64], size: u32) -> i32 = "K32GetProcessMemoryInfo"
+    priv fn close(handle: u64) -> i32 = "CloseHandle"
+    priv fn top_window(parent: u64) -> u64 = "GetTopWindow"
+    priv fn window(from: u64, which: u32) -> u64 = "GetWindow"
+    priv fn is_visible(window: u64) -> i32 = "IsWindowVisible"
+    priv fn window_owner(window: u64, mut process: u32) -> u32 = "GetWindowThreadProcessId"
+
+    priv fn tcp_table(@ptr mut table: [u32], mut size: u32, order: i32, family: u32, class: u32, r: u32) -> u32 = "GetExtendedTcpTable"
+    priv fn dns_cache(mut list: u64) -> i32 = "DnsGetCacheDataTable"
+    priv fn dns_query(name: u64, kind: u16, options: u32, extra: u64, mut records: u64, r: u64) -> i32 = "DnsQuery_W"
+    priv fn dns_free(list: u64, kind: i32) = "DnsFree"
+
+    priv fn com_start(r: u64, mode: u32) -> i32 = "CoInitializeEx"
+    priv fn com_create(@ptr class: [u8], outer: u64, context: u32, @ptr kind: [u8], mut object: u64) -> i32 = "CoCreateInstance"
+    priv fn text_new(@ptr text: [u16]) -> u64 = "SysAllocString"
+    priv fn text_free(text: u64) = "SysFreeString"
+    @indirect fn com_release(at: u64, object: u64) -> u32
+    @indirect fn com_connect(at: u64, object: u64, @ptr server: [u64], @ptr user: [u64], @ptr domain: [u64], @ptr password: [u64]) -> i32
+    @indirect fn com_get(at: u64, object: u64, mut out: u64) -> i32
+    @indirect fn com_get_with(at: u64, object: u64, with: u64, mut out: u64) -> i32
+    @indirect fn com_item(at: u64, object: u64, @ptr index: [u64], mut out: u64) -> i32
+
+    priv fn handle(which: i32) -> Option<Handle> = "GetStdHandle"
+    priv fn mode(handle: u64, mut mode: u32) -> i32 = "GetConsoleMode"
+    priv fn set_mode(handle: u64, mode: u32) -> i32 = "SetConsoleMode"
+    priv fn text_kind() -> u32 = "GetConsoleOutputCP"
+    priv fn set_text_kind(kind: u32) -> i32 = "SetConsoleOutputCP"
+    priv fn window_info(handle: u64, mut info: std.sys.WinConsoleScreenBufferInfo) -> i32 = "GetConsoleScreenBufferInfo"
+    priv fn wait(handle: u64, ms: u32) -> u32 = "WaitForSingleObject"
+    priv fn read_input(handle: u64, mut input: Inputs, max: u32, mut count: u32) -> i32 = "ReadConsoleInputW"
+    priv fn shell_open(window: u64, @ptr verb: [u16], @ptr file: [u16], with: u64, folder: u64, show: i32) -> u64 = "ShellExecuteW"
+
+    priv fn local_time(mut t: Clock) = "GetLocalTime"
+    priv fn to_utc(@ptr file_time: [u64], mut t: Clock) -> i32 = "FileTimeToSystemTime"
+    priv fn to_local(zone: u64, utc: Clock, mut t: Clock) -> i32 = "SystemTimeToTzSpecificLocalTime"
+}
+
+pub layer Pc.Live: Pc needs { Windows, std.Unsafe } {
+    fn keys(path: str) -> Vec<str> { reg_keys(path) }
+    fn values(path: str) -> Vec<RegValue> { reg_values(path) }
+    fn programs() -> Vec<Program> { list_programs() }
+    fn connections() -> Vec<Connection> { list_connections() }
+    fn known_names() -> Vec<KnownName> { list_names() }
+    fn scheduled_tasks() -> Vec<Startup> { list_tasks() }
+    fn when(file_time: u64) -> str { clock_text(file_time) }
+}
+
+/// Text Windows gave us. Broken halves of a character make it empty instead of stopping the scan.
+priv fn text(units: [u16]) -> str { std.sys.utf16_slice_to_utf8(units) ?? "" }
+
+// ------------------------------------------------------------------ registry
+
+priv const READ_ONLY: u32 = 0x0002_0019 // KEY_READ
+priv const NO_MORE: i32 = 259
+
+/// Opens "HKCU\..." or "HKLM\..." for reading. 0 when it does not exist or is not ours to read.
+priv fn reg_open(path: str) -> u64 needs { Windows } {
+    let root: u64 = if path.starts_with("HKLM") { 0xFFFF_FFFF_8000_0002 } else { 0xFFFF_FFFF_8000_0001 }
+    let key: u64 = 0
+    let status = Windows.reg_open(root, std.sys.utf8_to_utf16_nul(path[5..]), 0, READ_ONLY, mut key)
+    if status == 0 { key } else { 0 }
+}
+
+priv fn reg_keys(path: str) -> Vec<str> needs { Windows } {
+    let out: Vec<str> = []
+    let key = reg_open(path)
+    if key == 0 { return out }
+    let name = Vec.filled<u16>(512, 0)
+    let i: u32 = 0
+    while true {
+        let len: u32 = 512
+        if Windows.reg_key(key, i, mut name, mut len, 0, 0, 0, 0) != 0 { break }
+        out.push(text(name[0..len.to_u64()]))
+        i += 1
+    }
+    let _ = Windows.reg_close(key)
+    out
+}
+
+priv fn reg_values(path: str) -> Vec<RegValue> needs { Windows } {
+    let out: Vec<RegValue> = []
+    let key = reg_open(path)
+    if key == 0 { return out }
+    let name = Vec.filled<u16>(16384, 0)
+    let data = Vec.filled<u8>(65536, 0)
+    let i: u32 = 0
+    while true {
+        let len: u32 = 16384
+        let kind: u32 = 0
+        let size: u32 = 65536
+        let status = Windows.reg_value(key, i, mut name, mut len, 0, mut kind, mut data, mut size)
+        if status == NO_MORE { break }
+        i += 1
+        if status != 0 {
+            if i > 4096 { break }
+            continue
+        }
+        let raw = data[0..size.to_u64()].to_vec()
+        let v = RegValue { name: text(name[0..len.to_u64()]) }
+        if kind == 1 || kind == 2 {
+            let units: Vec<u16> = []
+            for k in 0..raw.len() / 2 { units.push(raw[k * 2].to_u16() | (raw[k * 2 + 1].to_u16() << 8)) }
+            v.text = text(units)
+        } else if kind == 4 || kind == 11 {
+            for k in 0..raw.len() { v.number = v.number | (raw[k].to_u64() << (k * 8)) }
+        }
+        v.raw = move raw
+        out.push(move v)
+    }
+    let _ = Windows.reg_close(key)
+    out
+}
+
+// ------------------------------------------------------------------ programs
+
+priv fn list_programs() -> Vec<Program> needs { Windows } {
+    // Programs with a window you can see. Windows keeps them in one list, front to back.
+    let seen: Set<u32> = Set.new()
+    let w = Windows.top_window(0)
+    for _ in 0..10000 {
+        if w == 0 { break }
+        if Windows.is_visible(w) != 0 && Windows.window(w, 4) == 0 {
+            let id: u32 = 0
+            let _ = Windows.window_owner(w, mut id)
+            let _ = seen.insert(id)
+        }
+        w = Windows.window(w, 2)
+    }
+    let out: Vec<Program> = []
+    let ids = Vec.filled<u32>(8192, 0)
+    let used: u32 = 0
+    if Windows.process_ids(mut ids, 32768, mut used) == 0 { return out }
+    let path = Vec.filled<u16>(32768, 0)
+    for k in 0..used.to_u64() / 4 {
+        let id = ids[k]
+        let process = Windows.open_process(0x1000, 0, id) // may only ask its name and size
+        if process == 0 { continue }
+        let len: u32 = 32768
+        if Windows.process_path(process, 0, mut path, mut len) != 0 {
+            let memory = Vec.filled<u64>(9, 0)
+            let _ = Windows.process_memory(process, mut memory, 72)
+            out.push(Program { id, path: text(path[0..len.to_u64()]), memory: memory[2], window: seen.contains(id) })
+        }
+        let _ = Windows.close(process)
+    }
+    out
+}
+
+// ------------------------------------------------------------------ connections
+
+priv fn port_of(raw: u32) -> u64 { (((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF)).to_u64() }
+
+/// Windows keeps an address in the order it travels, so its bytes only need unpacking.
+priv fn octet(raw: u32, i: u64) -> u8 { (raw >> (i * 8).to_u32()).to_u8() }
+
+pub fn ip4(raw: u32) -> str {
+    std.sys.Ipv4Addr.from_octets([octet(raw, 0), octet(raw, 1), octet(raw, 2), octet(raw, 3)]).text()
+}
+
+pub fn ip6(w: [u32]) -> str {
+    let bytes: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for i in 0..16 { bytes[i] = octet(w[i / 4], i % 4) }
+    std.sys.Ipv6Addr.from_octets(bytes).text()
+}
+
+priv fn tcp_rows(family: u32) -> Vec<u32> needs { Windows } {
+    let size: u32 = 262144
+    for _ in 0..4 {
+        let table = Vec.filled<u32>(size.to_u64() / 4 + 1, 0)
+        if Windows.tcp_table(mut table, mut size, 0, family, 5, 0) == 0 { return table }
+        size += 65536 // more connections than we made room for
+    }
+    []
+}
+
+priv fn list_connections() -> Vec<Connection> needs { Windows } {
+    let out: Vec<Connection> = []
+    let a = tcp_rows(2)
+    if a.len() > 0 {
+        for k in 0..a[0].to_u64() {
+            let r = 1 + k * 6
+            if a[r] == 2 || a[r] == 5 {
+                out.push(Connection { program: a[r + 5], listening: a[r] == 2, local: ip4(a[r + 1]), port: port_of(a[r + 2]), remote: ip4(a[r + 3]) })
+            }
+        }
+    }
+    let b = tcp_rows(23)
+    if b.len() > 0 {
+        for k in 0..b[0].to_u64() {
+            let r = 1 + k * 14
+            if b[r + 12] == 2 || b[r + 12] == 5 {
+                out.push(Connection { program: b[r + 13], listening: b[r + 12] == 2, local: ip6(b[r..r + 4]), port: port_of(b[r + 5]), remote: ip6(b[r + 6..r + 10]) })
+            }
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ names Windows remembers
+
+priv fn peek(at: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(at).read() }
+priv fn peek16(at: u64) -> u16 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u16>(at).read() }
+priv fn peek32(at: u64) -> u32 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u32>(at).read() }
+
+/// Text at an address Windows gave us, up to its end mark.
+priv fn text_at(at: u64) -> str needs { std.Unsafe } {
+    if at == 0 { return "" }
+    let units: Vec<u16> = []
+    for k in 0..4_000_000 {
+        let u = peek16(at + k * 2)
+        if u == 0 { break }
+        units.push(u)
+    }
+    text(units)
+}
+
+/// Reads Windows' own memory of past lookups. Option 0x10 forbids Windows to ask the network.
+priv fn list_names() -> Vec<KnownName> needs { Windows, std.Unsafe } {
+    let out: Vec<KnownName> = []
+    let entry: u64 = 0
+    if Windows.dns_cache(mut entry) == 0 { return out }
+    while entry != 0 {
+        let next = peek(entry)
+        let name = peek(entry + 8)
+        let kind = peek16(entry + 16)
+        if name != 0 {
+            if kind == 1 || kind == 28 {
+                let list: u64 = 0
+                if Windows.dns_query(name, kind, 0x10, 0, mut list, 0) == 0 && list != 0 {
+                    let label = text_at(name)
+                    let r = list
+                    while r != 0 {
+                        let type_ = peek16(r + 16)
+                        if type_ == 1 {
+                            out.push(KnownName { address: ip4(peek32(r + 32)), name: label.clone() })
+                        } else if type_ == 28 {
+                            out.push(KnownName { address: ip6([peek32(r + 32), peek32(r + 36), peek32(r + 40), peek32(r + 44)]), name: label.clone() })
+                        }
+                        r = peek(r)
+                    }
+                    Windows.dns_free(list, 1)
+                }
+            }
+            Windows.dns_free(name, 0)
+        }
+        Windows.dns_free(entry, 0)
+        entry = next
+    }
+    out
+}
+
+// ------------------------------------------------------------------ scheduled tasks
+
+// Task Scheduler is a COM object: a pointer to a table of functions. These are places in that table.
+priv const RELEASE: u64 = 2
+priv const GET_FOLDER: u64 = 7
+priv const CONNECT: u64 = 10
+priv const COUNT: u64 = 7
+priv const ITEM: u64 = 8
+priv const FOLDERS: u64 = 10
+priv const TASKS: u64 = 14
+priv const NAME: u64 = 7
+priv const ENABLED: u64 = 10
+priv const XML: u64 = 20
+
+priv const TASK_SCHEDULER: [u8; 16] = b"\x9f\x36\x87\x0f\xe5\xa4\xfc\x4c\xbd\x3e\x73\xe6\x15\x45\x72\xdd"
+priv const TASK_SERVICE: [u8; 16] = b"\xc7\xa4\xab\x2f\xa9\x4d\x13\x40\x96\x97\x20\xcc\x3f\xd4\x0f\x85"
+
+priv fn slot(object: u64, n: u64) -> u64 needs { std.Unsafe } { peek(peek(object) + n * 8) }
+
+priv fn release(object: u64) needs { Windows, std.Unsafe } {
+    if object != 0 { let _ = Windows.com_release(slot(object, RELEASE), object) }
+}
+
+/// Reads a text property and gives Windows its copy back.
+priv fn com_text(object: u64, n: u64) -> str needs { Windows, std.Unsafe } {
+    let t: u64 = 0
+    if Windows.com_get(slot(object, n), object, mut t) != 0 || t == 0 { return "" }
+    let s = text_at(t)
+    Windows.text_free(t)
+    s
+}
+
+priv fn com_number(object: u64, n: u64) -> u64 needs { Windows, std.Unsafe } {
+    let x: u64 = 0
+    if Windows.com_get(slot(object, n), object, mut x) == 0 { x & 0xFFFF } else { 0 }
+}
+
+priv fn com_item(list: u64, i: u64) -> u64 needs { Windows, std.Unsafe } {
+    let item: u64 = 0
+    // A VARIANT that holds a 32-bit number.
+    if Windows.com_item(slot(list, ITEM), list, [3, i, 0], mut item) == 0 { item } else { 0 }
+}
+
+priv fn list_tasks() -> Vec<Startup> needs { Windows, std.Unsafe } {
+    let out: Vec<Startup> = []
+    let _ = Windows.com_start(0, 0)
+    let service_: u64 = 0
+    if Windows.com_create(TASK_SCHEDULER, 0, 1, TASK_SERVICE, mut service_) != 0 { return out }
+    let none: [u64; 3] = [0, 0, 0]
+    if Windows.com_connect(slot(service_, CONNECT), service_, none, none, none, none) == 0 {
+        let root: u64 = 0
+        let path = Windows.text_new(std.sys.utf8_to_utf16_nul("\\"))
+        if Windows.com_get_with(slot(service_, GET_FOLDER), service_, path, mut root) == 0 {
+            // Folders still to visit. The 1 below asks for hidden tasks too.
+            let todo: Vec<u64> = [root]
+            while (try todo.pop()).ok() is .Some(folder) {
+                let list: u64 = 0
+                if Windows.com_get_with(slot(folder, TASKS), folder, 1, mut list) == 0 {
+                    for i in 1..=com_number(list, COUNT) {
+                        let task = com_item(list, i)
+                        if task == 0 { continue }
+                        if com_number(task, ENABLED) != 0 {
+                            let command = task_command(com_text(task, XML))
+                            if !command.is_empty() { out.push(Startup { label: com_text(task, NAME), command }) }
+                        }
+                        release(task)
+                    }
+                    release(list)
+                }
+                let more: u64 = 0
+                if Windows.com_get_with(slot(folder, FOLDERS), folder, 0, mut more) == 0 {
+                    for i in 1..=com_number(more, COUNT) {
+                        let sub = com_item(more, i)
+                        if sub != 0 { todo.push(sub) }
+                    }
+                    release(more)
+                }
+                release(folder)
+            }
+        }
+        Windows.text_free(path)
+    }
+    release(service_)
+    out
+}
+
+/// The commands inside a task's description, for example `<Command>C:\app.exe</Command>`.
+pub fn task_command(xml: str) -> str {
+    let out: Vec<str> = []
+    for tag in ["Command", "Arguments"] {
+        let open = "<$tag>"
+        let from: u64 = 0
+        while (try xml.find_from(open, from)).ok() is .Some(a) {
+            let start = a + open.len()
+            let end = xml.find_from("</$tag>", start) ?? break
+            out.push(xml[start..end].clone())
+            from = end
+        }
+    }
+    std.text.join(out, " ")
+}
+
+// ------------------------------------------------------------------ clock
+
+priv const MONTHS: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+priv fn clock_text(file_time: u64) -> str needs { Windows } {
+    let t = Clock { year: 0, month: 1, weekday: 0, day: 0, hour: 0, minute: 0, second: 0, ms: 0 }
+    if file_time == 0 {
+        Windows.local_time(mut t)
+    } else {
+        let utc = t
+        if Windows.to_utc([file_time], mut utc) == 0 || Windows.to_local(0, utc, mut t) == 0 { return "" }
+    }
+    "${t.day} ${MONTHS[t.month.to_u64() - 1]} ${t.year}, ${two(t.hour)}:${two(t.minute)}"
+}
+
+priv fn two(n: u16) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+// ------------------------------------------------------------------ the terminal
+
+pub layer Screen.Live: Screen needs { Windows, std.Unsafe } {
+    fn start() -> Option<Before> {
+        let before = Before { keys: 0, screen: 0, text: Windows.text_kind() }
+        if Windows.mode(std_handle(-10), mut before.keys) == 0 || Windows.mode(std_handle(-11), mut before.screen) == 0 { return .None }
+        // Colour codes on, and no line break when a row is full.
+        if Windows.set_mode(std_handle(-11), before.screen | 0x0004 | 0x0008) == 0 { return .None }
+        // No line editing, no echo, no selecting with the mouse. Tell me when the window changes size.
+        let _ = Windows.set_mode(std_handle(-10), 0x0080 | 0x0008)
+        let _ = Windows.set_text_kind(65001)
+        .Some(before)
+    }
+    fn stop(before: Before) {
+        let _ = Windows.set_mode(std_handle(-10), before.keys)
+        let _ = Windows.set_mode(std_handle(-11), before.screen)
+        let _ = Windows.set_text_kind(before.text)
+    }
+    fn size() -> (i64, i64) {
+        let i = std.sys.WinConsoleScreenBufferInfo { size_x: 0, size_y: 0, cur_x: 0, cur_y: 0, attrs: 0, win_left: 0, win_top: 0, win_right: 0, win_bottom: 0, max_x: 0, max_y: 0 }
+        if Windows.window_info(std_handle(-11), mut i) == 0 { return (80, 24) }
+        (i.win_right.to_i64() - i.win_left.to_i64() + 1, i.win_bottom.to_i64() - i.win_top.to_i64() + 1)
+    }
+    fn key(wait: u32) -> Option<Key> { next_key(wait) }
+    fn open(file: str) { let _ = Windows.shell_open(0, std.sys.utf8_to_utf16_nul("open"), std.sys.utf8_to_utf16_nul(file), 0, 0, 1) }
+}
+
+priv fn std_handle(which: i32) -> u64 needs { Windows, std.Unsafe } {
+    if Windows.handle(which) is .Some(h) { h.at } else { 0 }
+}
+
+priv fn next_key(wait: u32) -> Option<Key> needs { Windows, std.Unsafe } {
+    let keyboard = std_handle(-10)
+    let until = std.perf.now_ns() + wait.to_u64() * 1_000_000
+    while true {
+        let now = std.perf.now_ns()
+        let left = if now >= until { 0 } else { ((until - now) / 1_000_000).to_u32() }
+        if Windows.wait(keyboard, left) != 0 { return .None }
+        let empty = std.sys.WinInputRecord { event_type: 0, pad: 0, d0: 0, d1: 0, d2: 0, d3: 0 }
+        let input = Inputs { items: [empty; 32] }
+        let count: u32 = 0
+        if Windows.read_input(keyboard, mut input, 1, mut count) == 0 || count == 0 { return .None }
+        let e = input.items[0]
+        if e.event_type == 4 { return .None }
+        // Event 1 is a key, and d0 is 1 when it goes down.
+        if e.event_type == 1 && e.d0 != 0 { return .Some(Key { code: e.d1 >> 16, letter: e.d2 >> 16 }) }
+    }
+    .None
+}

@@ -1,0 +1,175 @@
+/// The options, and the loop that turns keys into screens.
+namespace tattle
+
+const VERSION: str = "2.0.0"
+const HELP: str = r"tells on your AI apps. Read-only, Windows only.
+
+  tattle                 Look, then show the result here
+  tattle --report        Look, then open the report page
+    -o, --out <file>     Save the report to this file
+    --no-open            Save the report, do not open it
+  tattle --plain         Print the result as text
+  tattle --json          Print the raw findings, write nothing
+  tattle --demo          Show made-up results, for screenshots and videos
+
+  -v, --version   -h, --help
+"
+
+pub struct Options { report: bool = false, open: bool = true, out: str = "", plain: bool = false, json: bool = false, demo: bool = false }
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let o = Options {}
+    let args = std.os.args()
+    let i: u64 = 0
+    while i < args.len() {
+        match args[i] {
+            "--report" => o.report = true,
+            "--no-open" => {
+                o.report = true
+                o.open = false
+            },
+            "--out" | "-o" => {
+                i += 1
+                if i == args.len() { return problem("--out needs a file name.") }
+                o.report = true
+                o.out = args[i].clone()
+            },
+            "--plain" => o.plain = true,
+            "--json" => o.json = true,
+            "--demo" => o.demo = true,
+            "--version" | "-v" => { return say("$VERSION\n")? },
+            "--help" | "-h" => { return say("TATTLE $VERSION $HELP")? },
+            _ => { return problem("TATTLE does not know ${args[i]}. Try --help.") },
+        }
+        i += 1
+    }
+    // Windows calls start here and nowhere else.
+    provide { std.Unsafe } { provide { Windows, Pc.Live, Screen.Live } { run(o)? } }
+}
+
+/// The number a program hands back: 0 is fine, 1 is not.
+fn say(text: str) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(text)?
+    0
+}
+fn problem(text: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(text)
+    1
+}
+
+fn run(o: Options) -> u8 needs { Pc, Screen, std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    if o.json { return say("${std.json.encode_pretty(scan_with(o, { _ => () }))}\n")? }
+    if o.report {
+        let scan = scan_with(o, { s => std.sys.Stdio.eprintln("  looking at $s") })
+        let file = save(scan, o.out) catch { std.sys.IoError { .. } => { return problem("Could not write the report there. Nothing was saved.") } }
+        if o.open { Screen.open(file) }
+        return say("Report: $file\n")?
+    }
+    let terminal = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
+    if !o.plain && terminal && std.sys.Env.var_non_empty("NO_COLOR") is .None && Screen.start() is .Some(before) {
+        std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l\x1b]0;TATTLE\x07")?
+        let scan = app(o)
+        std.sys.Stdio.write_out("\x1b[0m\x1b[?25h\x1b[?1049l")?
+        Screen.stop(before)
+        return say("TATTLE found ${scan.apps.len()} AI ${if scan.apps.len() == 1 { "app" } else { "apps and extensions" }}. ${headline(scan)}\n")?
+    }
+    say(plain(scan_with(o, { s => std.sys.Stdio.eprintln("  looking at $s") })))?
+}
+
+/// The real look, or the made-up results for --demo.
+fn scan_with(o: Options, step: str -> ()) -> Scan needs { Pc, std.sys.Fs, std.sys.Env } { if o.demo { sample() } else { look(step) } }
+
+/// The terminal app. Returns what it found once you quit.
+pub fn app(o: Options) -> Scan needs { Pc, Screen, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    // Set TATTLE_CALM=1 for a screen that does not move.
+    let calm = std.sys.Env.var_non_empty("TATTLE_CALM") is .Some(_)
+    let start = std.perf.now_ns()
+    let scan = scan_with(o, { step =>
+        let (cols, rows) = Screen.size()
+        if cols >= MIN_COLS && rows >= MIN_ROWS { show(searching(cols, rows, step, seconds(start), calm).lines(), []) }
+    })
+    let found = std.perf.now_ns()
+    let s = State { calm }
+    let last: Vec<str> = []
+    let last_size: (i64, i64) = (0, 0)
+    let note_until = 0.0
+    while true {
+        let (cols, rows) = Screen.size()
+        s.t = seconds(start)
+        s.since = seconds(found)
+        if s.t > note_until { s.note = if o.demo { "Sample data" } else { "" } }
+        let small = cols < MIN_COLS || rows < MIN_ROWS
+        let lines = if small { too_small(cols, rows) } else { view(scan, s, cols, rows).lines() }
+        if last_size != (cols, rows) { last.clear() }
+        show(lines, last)
+        last = lines
+        last_size = (cols, rows)
+
+        let key = Screen.key(if calm { 250 } else { 60 })
+        if key is .None { continue }
+        match action(key ?? Key { code: 0, letter: 0 }) {
+            .Quit => { return scan },
+            .Pick(d) => {
+                s.pick = std.num.max(0, std.num.min(s.pick + d, scan.apps.len().to_i64() - 1))
+                s.scroll = 0
+            },
+            .Scroll(d) => s.scroll = std.num.max(0, std.num.min(s.scroll + d, max_scroll(scan, s.pick, cols, rows))),
+            .Report => {
+                match try save(scan, "") {
+                    .Ok(file) => {
+                        Screen.open(file)
+                        s.note = "Saved $file"
+                    },
+                    .Err(_) => s.note = "Could not save the report here.",
+                }
+                note_until = seconds(start) + 6.0
+            },
+            .Nothing => {},
+        }
+    }
+    scan
+}
+
+pub enum Action { Quit, Pick(i64), Scroll(i64), Report, Nothing }
+
+/// Which key does what. The numbers are Windows' key codes.
+pub fn action(k: Key) -> Action {
+    match k.code {
+        0x25 => { return .Pick(1) },    // left: the list runs from the highest score, on the right, to the lowest
+        0x27 => { return .Pick(-1) },   // right
+        0x26 => { return .Scroll(-1) }, // up
+        0x28 => { return .Scroll(1) },  // down
+        0x21 => { return .Scroll(-8) }, // page up
+        0x22 => { return .Scroll(8) },  // page down
+        0x0d => { return .Report },     // enter
+        0x1b => { return .Quit },       // escape
+        _ => {},
+    }
+    match k.letter {
+        'h' => .Pick(1),
+        'l' => .Pick(-1),
+        'k' => .Scroll(-1),
+        'j' => .Scroll(1),
+        ' ' => .Scroll(8),
+        'r' | 'R' => .Report,
+        'q' | 'Q' | 3 => .Quit, // 3 is Ctrl-C
+        _ => .Nothing,
+    }
+}
+
+fn seconds(since: u64) -> f64 { (std.perf.now_ns() - since).to_f64() / 1000000000.0 }
+
+fn too_small(cols: i64, rows: i64) -> Vec<str> {
+    let out: Vec<str> = [cut("Make this window bigger ($MIN_COLS x $MIN_ROWS). q quits.", cols)]
+    for _ in 1..rows { out.push("") }
+    out
+}
+
+/// Sends only the rows that changed. With no last screen it clears the window first.
+fn show(lines: [str], last: [str]) needs { std.sys.Stdio } {
+    let out = if last.is_empty() { "\x1b[0m\x1b[2J" } else { "" }
+    for i in 0..lines.len() {
+        if i >= last.len() || lines[i] != last[i] { out.push("\x1b[${i + 1};1H${lines[i]}") }
+    }
+    if !out.is_empty() { let _ = try std.sys.Stdio.write_out("\x1b[?2026h$out\x1b[?2026l") }
+}

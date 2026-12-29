@@ -1,6 +1,5 @@
-node_modules/
-dist/*
-!dist/tattle.cjs
-!dist/report.html
+*.exe
+*.ll
 tattle-report.html
 tattle-card.png
+.blood/

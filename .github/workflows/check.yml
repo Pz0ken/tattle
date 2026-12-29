@@ -10,61 +10,28 @@ permissions:
   contents: read
 
 jobs:
-  script:
-    name: The script keeps its promises
+  tattle:
+    name: TATTLE keeps its promises
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-
-      - name: The script contains no network calls
-        shell: powershell
-        run: |
-          $hits = Select-String .\tattle.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|WebClient|HttpClient|WebRequest|Sockets|Start-BitsTransfer|Resolve-DnsName|https?://'
-          if ($hits) { $hits; throw 'Found something that could use the network.' }
-
-      - name: The script writes one file and deletes nothing
-        shell: powershell
-        run: |
-          $writes = @(Select-String .\tattle.ps1 -Pattern 'WriteAll|Out-File|Set-Content|Add-Content|New-Item|Set-ItemProperty|Remove-|Stop-Process')
-          if ($writes.Count -ne 1) { $writes; throw "Expected 1 write, found $($writes.Count)." }
-
+      - name: Get the Blood compiler
+        run: .\tools\setup.ps1
+      - run: blood check
+      - run: blood test
+      - run: blood build tattle.main -o tattle.exe --release
+        env: { BLOOD_CPU: generic }
+      - name: No network, one written file, nothing hidden
+        run: .\tools\promises.ps1
       - name: It runs and returns valid findings
-        shell: powershell
         run: |
-          $d = powershell -NoProfile -ExecutionPolicy Bypass -File .\tattle.ps1 -Json | ConvertFrom-Json
-          if (-not $d.made) { throw 'No findings object.' }
-          "Apps found: $(@($d.apps).Count)"
+          nslookup github.com | Out-Null; Resolve-DnsName github.com | Out-Null
+          $d = .\tattle.exe --json | ConvertFrom-Json
+          if (-not $d.made -or -not $d.checked) { throw 'No findings.' }
+          "Looked on $($d.made). Apps found: $(@($d.apps).Count)"
           @($d.apps) | ForEach-Object { "{0,3}  {1}" -f $_.score, $_.name }
-
       - name: It writes the report
-        shell: powershell
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\tattle.ps1 -NoOpen
-          $r = Get-Item .\tattle-report.html
-          if ($r.Length -le (Get-Item .\dist\report.html).Length) { throw 'The report has no data in it.' }
-
-  app:
-    name: The app keeps its promises
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-      - name: What you run is what the source builds
-        run: git diff --exit-code -- dist
-      - run: npm test
-
-  oldest-node:
-    name: It runs on the oldest Node.js we support
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 22 }
-      - run: node dist/tattle.cjs --plain
+          .\tattle.exe --demo --no-open
+          if (-not (Select-String .\tattle-report.html -SimpleMatch '"name":"Claude Desktop"' -Quiet)) { throw 'The report has no data in it.' }

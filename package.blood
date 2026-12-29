@@ -1,0 +1,32 @@
+/// TATTLE tells on your AI apps. Windows only.
+///
+/// This file is the part to check first. `caps` is everything TATTLE may use: files, settings and
+/// the terminal. `.Net` is not in it, so the compiler refuses any code here that opens a connection.
+/// `symbols` is every Windows function TATTLE may call itself. All of them are in windows.blood.
+Package {
+    name: "tattle"
+    version: "2.0.0"
+    entry: "tattle.main"
+    windows: Windows { icon: "assets/tattle.ico", product: "TATTLE", description: "TATTLE tells on your AI apps", copyright: "MIT License" }
+    caps: [.Env, .Fs, .Stdio]
+    ffi: Ffi {
+        symbols: [
+            // Registry: open to read, list, read, close.
+            "RegOpenKeyExW", "RegEnumKeyExW", "RegEnumValueW", "RegCloseKey",
+            // Running programs and their windows.
+            "K32EnumProcesses", "OpenProcess", "QueryFullProcessImageNameW", "K32GetProcessMemoryInfo", "CloseHandle",
+            "GetTopWindow", "GetWindow", "IsWindowVisible", "GetWindowThreadProcessId",
+            // Open connections, and the names Windows remembers for them.
+            "GetExtendedTcpTable", "DnsGetCacheDataTable", "DnsQuery_W", "DnsFree",
+            // Scheduled tasks.
+            "CoInitializeEx", "CoCreateInstance", "SysFreeString", "SysAllocString", "@indirect",
+            // The terminal window, and opening the report in your browser.
+            "GetStdHandle", "GetConsoleMode", "SetConsoleMode", "GetConsoleOutputCP", "SetConsoleOutputCP",
+            "GetConsoleScreenBufferInfo", "WaitForSingleObject", "ReadConsoleInputW", "ShellExecuteW",
+            // The clock.
+            "GetLocalTime", "FileTimeToSystemTime", "SystemTimeToTzSpecificLocalTime",
+        ]
+        // libvcruntime puts Microsoft's C runtime inside the exe, so there is nothing to install first.
+        windows: Link { libs: ["advapi32", "user32", "iphlpapi", "dnsapi", "ole32", "oleaut32", "shell32", "libvcruntime"] }
+    }
+}

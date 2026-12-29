@@ -1,0 +1,79 @@
+/// The apps TATTLE looks for. To add one, add a line here.
+namespace tattle
+
+/// How to recognise one app. `|` separates choices, and capitals do not matter.
+pub struct Known {
+    pub name: str
+    pub by: str
+    /// Part of the path its program runs from.
+    pub path: str
+    /// Start of its Microsoft Store name.
+    pub package: str = ""
+    /// Part of the name its browser bridge registers under.
+    pub bridge: str = ""
+    /// Part of its own server names.
+    pub servers: str = ""
+    /// Start of its name in the list of installed apps.
+    pub installed: str = ""
+    /// Its folder in your user folder, and where it keeps chat logs.
+    pub folder: str = ""
+    pub logs: str = ""
+    /// A command line tool has no window, so "no window open" says nothing about it.
+    pub command_line: bool = false
+}
+
+pub fn known_apps() -> Vec<Known> {
+    let openai = "openai|chatgpt|oaiusercontent"
+    let google = "google|gstatic"
+    [
+        Known { name: "Claude Desktop", by: "Anthropic", path: r"\windowsapps\claude_|\anthropicclaude\|\programs\claude\", package: "claude_", bridge: "com.anthropic.claude_browser", servers: "claude|anthropic" },
+        Known { name: "Claude Code", by: "Anthropic", path: r"claude-code|\.local\bin\claude.exe", bridge: "com.anthropic.claude_code", servers: "claude|anthropic", folder: ".claude", logs: r".claude\projects", command_line: true },
+        Known { name: "ChatGPT", by: "OpenAI", path: r"\openai.chatgpt|\programs\chatgpt\", package: "openai.chatgpt", bridge: "com.openai.chatgpt|com.openai.atlas", servers: openai.clone() },
+        Known { name: "Codex", by: "OpenAI", path: r"\openai.codex|@openai\codex|\codex.exe", package: "openai.codex_", bridge: "com.openai.codex", servers: openai, folder: ".codex", logs: r".codex\sessions", command_line: true },
+        Known { name: "Copilot", by: "Microsoft", path: r"\microsoft\copilot\|\microsoft.copilot_", package: "microsoft.copilot_", servers: "copilot|microsoft|bing|msn|live.com" },
+        Known { name: "Cursor", by: "Anysphere", path: r"\programs\cursor\", bridge: "cursor", servers: "cursor", installed: "cursor" },
+        Known { name: "Windsurf", by: "Cognition", path: r"\programs\windsurf\", servers: "windsurf|codeium", installed: "windsurf" },
+        Known { name: "Antigravity", by: "Google", path: r"\programs\antigravity", servers: google.clone(), installed: "antigravity" },
+        Known { name: "Gemini CLI", by: "Google", path: r"@google\gemini-cli", servers: google, folder: ".gemini", logs: r".gemini\tmp", command_line: true },
+        Known { name: "Perplexity", by: "Perplexity", path: r"\perplexity\|\comet\application\", package: "perplexity", bridge: "perplexity|comet", servers: "perplexity|pplx", installed: "perplexity|comet" },
+        Known { name: "Orca", by: "Stably", path: r"\programs\orca\", servers: "orca|stably" },
+        Known { name: "Ollama", by: "Ollama", path: r"\programs\ollama\", servers: "ollama", installed: "ollama" },
+        Known { name: "LM Studio", by: "Element Labs", path: r"\lm studio\|\lm-studio\|\lmstudio\", servers: "lmstudio", installed: "lm studio" },
+        Known { name: "Fireflies", by: "Fireflies.ai", path: r"\fireflies", servers: "fireflies", installed: "fireflies" },
+        Known { name: "Granola", by: "Granola", path: r"\granola\", servers: "granola", installed: "granola" },
+        Known { name: "Otter", by: "Otter.ai", path: r"\otter", servers: "otter", installed: "otter" },
+    ]
+}
+
+/// Browsers whose bridges and extensions TATTLE checks. `at` is part of the path of the real browser.
+pub struct Browser { pub name: str, pub key: str, pub exe: str, pub at: str }
+
+pub fn browsers() -> Vec<Browser> {
+    [
+        Browser { name: "Chrome", key: r"Google\Chrome", exe: "chrome.exe", at: r"\google\chrome\" },
+        Browser { name: "Edge", key: r"Microsoft\Edge", exe: "msedge.exe", at: r"\microsoft\edge\" },
+        Browser { name: "Brave", key: r"BraveSoftware\Brave-Browser", exe: "brave.exe", at: "brave" },
+        Browser { name: "Vivaldi", key: "Vivaldi", exe: "vivaldi.exe", at: "vivaldi" },
+        Browser { name: "Chromium", key: "Chromium", exe: "chrome.exe", at: r"\chromium\" },
+    ]
+}
+
+/// Words that mark a browser extension as an AI one. Here capitals matter: "Ai" is often a name.
+pub const AI_NAMES: str = "Claude|ChatGPT|OpenAI|Codex|Copilot|Perplexity|Gemini|Grok|Monica|Sider|Merlin|HARPA|Grammarly|Fireflies|Otter"
+
+/// Analytics and crash-report services.
+pub const TRACKERS: str = "statsig|sentry|datadog|segment.io|segment.com|amplitude|mixpanel|posthog|honeycomb|launchdarkly|growthbook|applicationinsights|events.data.microsoft"
+
+/// True when `text` contains one of the choices.
+pub fn has(text: str, choices: str) -> bool {
+    for c in choices.split("|") { if !c.is_empty() && text.contains(c) { return true } }
+    false
+}
+
+/// True when `text` starts with one of the choices, as a whole word.
+pub fn begins(text: str, choices: str) -> bool {
+    for c in choices.split("|") {
+        if !c.is_empty() && text.starts_with(c) && (text.len() == c.len() || text.byte(c.len()) == ' ') { return true }
+    }
+    false
+}

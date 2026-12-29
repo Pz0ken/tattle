@@ -1,0 +1,50 @@
+/// Made-up results, for --demo, the tests and the pictures in the README.
+namespace tattle
+
+priv const BRIDGE: str = "Lets its browser extension talk to a program outside the browser. It does nothing until the matching extension is installed."
+
+priv fn found(verb: str, pts: u64, what: str, more: str, fix: str) -> Finding {
+    Finding { verb: verb.clone(), pts, what: what.clone(), more: more.clone(), fix: fix.clone() }
+}
+
+pub fn sample() -> Scan {
+    let apps: Vec<App> = [
+        App { name: "Claude Desktop", by: "Anthropic", score: 71, findings: [
+            found("SEES", 20, "Umber Finch, the hidden device check, started on this PC", "Found in the records Claude Desktop saved on this PC.", "Update Claude Desktop. Anthropic removed it in 20.3155.2."),
+            found("SEES", 15, "Your microphone", "Last used 27 Dec 2026, 09:14", "Settings > Privacy & security > Microphone"),
+            found("TOUCHES", 15, "A bridge into Chrome", BRIDGE, "Remove the browser extension if you do not use it."),
+            found("TOUCHES", 5, "Set that bridge up for 2 browsers you do not have", "Not found on this PC: Brave, Vivaldi", ""),
+            found("RUNS", 8, "Running right now with no window open", "6 processes, 540 MB of memory", "Quit it from the tray icon, not just the X button."),
+            found("RUNS", 8, "Starts by itself with Windows", "Startup entry \"Claude\"", "Settings > Apps > Startup, or the Services app."),
+        ] },
+        App { name: "ChatGPT in Chrome", by: "Chrome extension", score: 55, findings: [
+            found("SEES", 25, "Every page you open", "It asked for access to all websites", "Chrome > Extensions > Details > Site access: On click."),
+            found("SEES", 10, "Your browsing history", "", ""),
+            found("TOUCHES", 20, "Can click and type in your tabs", "It holds the \"debugger\" permission", ""),
+        ] },
+        App { name: "Codex", by: "OpenAI", score: 45, findings: [
+            found("TOUCHES", 20, "Works with the sandbox off", "sandbox_mode = danger-full-access", "Set sandbox_mode to \"workspace-write\" in ~/.codex/config.toml."),
+            found("TOUCHES", 15, "A bridge into Chrome", BRIDGE, ""),
+            found("KEEPS", 10, "112 chat logs on your disk", r"380 MB in ~\.codex\sessions, readable by any program you run", "Delete old ones, or shorten how long they are kept."),
+        ] },
+        App { name: "Cursor", by: "Anysphere", score: 32, findings: [
+            found("TOUCHES", 12, "4 tools plugged in", "github, postgres, figma, linear", "Remove the ones you forgot about from its MCP settings."),
+            found("TALKS TO", 5, "3 open connections right now", "api2.cursor.sh, repo42.cursor.sh, marketplace.cursorapi.com", ""),
+            found("SEES", 15, "Your microphone", "Allowed, never used", "Settings > Privacy & security > Microphone"),
+        ] },
+        App { name: "Fireflies", by: "Fireflies.ai", score: 26, findings: [
+            found("SEES", 15, "Your microphone", "Last used 28 Dec 2026, 15:02", "Settings > Privacy & security > Microphone"),
+            found("RUNS", 3, "Running right now", "", ""),
+            found("RUNS", 8, "Starts by itself with Windows", "", ""),
+        ] },
+        App { name: "Copilot", by: "Microsoft", score: 16, findings: [
+            found("RUNS", 8, "Running right now with no window open", "", ""),
+            found("RUNS", 8, "Starts by itself with Windows", "", ""),
+        ] },
+        App { name: "Gemini CLI", by: "Google", score: 9, findings: [
+            found("TOUCHES", 9, "3 tools plugged in", "filesystem, github, notion", ""),
+        ] },
+        App { name: "LM Studio", by: "Element Labs", score: 0, findings: [] },
+    ]
+    Scan { made: "Sample data", umber: 2, checked: ["Ollama", "Granola", "Otter"], apps }
+}

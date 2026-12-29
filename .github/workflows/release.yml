@@ -1,6 +1,6 @@
 name: release
 
-# A tag like v1.1.0 builds the downloads here, in public, and signs a record that says which commit they came from.
+# A tag like v2.0.0 builds tattle.exe here, in public, and signs a record that says which commit it came from.
 # Check a download with:  gh attestation verify tattle.exe --repo Pz0ken/tattle
 on:
   push:
@@ -15,21 +15,19 @@ jobs:
   release:
     runs-on: windows-latest
     timeout-minutes: 15
-    defaults: { run: { shell: bash } }
-    env: { GH_TOKEN: '${{ github.token }}' }
+    env: { GH_TOKEN: '${{ github.token }}', BLOOD_CPU: generic }
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with: { node-version: 24 }
-      - run: npm ci
-      - run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm run check && npm run build && git diff --exit-code -- dist && npm test
-      - run: npm run exe && ./dist/tattle.exe --version && ./dist/tattle.exe --plain
-      - name: Pack the script on its own
+      - run: .\tools\setup.ps1
+      - run: blood check
+      - run: blood test
+      - run: blood build tattle.main -o tattle.exe --release
+      - run: .\tools\promises.ps1
+      - name: The version is the same everywhere
         run: |
-          mkdir -p out/tattle-script && cp tattle.ps1 dist/report.html LICENSE out/tattle-script/
-          cd out && 7z a -bd tattle-script.zip tattle-script && cp ../dist/tattle.exe . && rm -r tattle-script
-          sha256sum tattle.exe tattle-script.zip | tee SHA256SUMS.txt
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          if ((.\tattle.exe --version) -ne $v -or -not (Select-String package.blood -SimpleMatch "version: `"$v`"" -Quiet)) { throw 'Versions differ.' }
+          "$((Get-FileHash tattle.exe -Algorithm SHA256).Hash.ToLower())  tattle.exe" | Tee-Object SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v3
-        with: { subject-path: 'out/tattle*' }
-      - run: gh release create "$GITHUB_REF_NAME" out/* --title "TATTLE ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md --verify-tag
+        with: { subject-path: tattle.exe }
+      - run: gh release create $env:GITHUB_REF_NAME tattle.exe SHA256SUMS.txt --title "TATTLE $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file .github/release-notes.md --verify-tag

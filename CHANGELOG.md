@@ -1,11 +1,14 @@
 # Changelog
 
-## 1.1.0
+## 2.0.0
 
-- A terminal app, written in TypeScript with no runtime dependencies: `npx github:Pz0ken/tattle`
-- `tattle.exe`, the same app in one file, built and signed for on GitHub
-- The report is now one file with its fonts inside
-- `tattle.ps1` reports its progress to the app. Nothing it checks has changed
+- Rewritten in Blood. One file, `tattle.exe`, under 1 MB. No PowerShell and no Node.js
+- A terminal app: eyes on stalks, one for each AI app, and `r` for the full report
+- A scan takes about a second instead of ten
+- The compiler refuses to build it with network access. Every change is tested for that
+- `--demo` shows made-up results, for screenshots and videos
+- The report is one file with its fonts inside
+- The checks and the points have not changed
 
 ## 1.0.0
 

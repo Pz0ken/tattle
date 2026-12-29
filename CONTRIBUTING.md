@@ -2,43 +2,46 @@
 
 ## Add an app
 
-Most apps are one line in the `$Apps` table at the top of `tattle.ps1`:
+An app is one line in [`src/apps.blood`](src/apps.blood):
 
-```powershell
-@{ n='App name'; by='Company'; kind='app'; rx='\\Programs\\AppFolder\\'; un='^App name'; home='their-domain' }
+```blood
+Known { name: "App name", by: "Company", path: r"\programs\appfolder\", installed: "app name", servers: "their-domain" },
 ```
+
+Write everything in lower case except `name` and `by`. `|` separates choices.
 
 | Field | Meaning |
 |---|---|
-| `rx` | Matches the path of its program |
-| `pkg` | Matches its Microsoft Store package |
-| `un` | Matches its name in the list of installed programs |
-| `host` | Matches the name of its browser bridge |
-| `home` | Matches the servers it owns |
-| `logs` | Folder where it keeps chat logs |
+| `path` | Part of the path its program runs from |
+| `package` | Start of its Microsoft Store name |
+| `installed` | Start of its name in the list of installed apps |
+| `bridge` | Part of the name of its browser bridge |
+| `servers` | Part of the server names it owns |
+| `folder`, `logs` | Its folder in your user folder, and where it keeps chat logs |
 
-Run `powershell -ExecutionPolicy Bypass -File .\tattle.ps1 -Json` with the app installed, and paste its part of the output in your pull request.
+Build it, run `.\tattle.exe --json` with the app installed, and paste its part of the output in your pull request.
 
-## Work on the app
+## Build it
 
-You need Node.js 24 or newer.
+You need Windows, [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26), [LLVM](https://github.com/llvm/llvm-project/releases) 16 or newer, and the C++ build tools from Visual Studio.
 
 ```
-npm ci
-npm start          build and run
-npm test           the promises, the parser and every screen size
-npm run check      types
-npm run pictures   draw the app from sample data, into dist/pictures
-npm run exe        build dist/tattle.exe
+blood check                                          types and ownership
+blood test                                           the checks, the screens and the report
+blood build tattle.main -o tattle.exe --release      the program
+.\tools\promises.ps1                                 the promises in the README
 ```
 
-| | |
+| File | |
 |---|---|
-| `tattle.ps1` | Does all the looking |
-| `src/scan.ts` | Runs the script and reads its answer |
-| `src/term` | The terminal app. `scene.ts` draws the eyes |
-| `src/report` | The report page |
-| `dist` | What people run. Build it and commit it with your change |
+| `package.blood` | What TATTLE may use |
+| `src/look.blood` | The checks and their points |
+| `src/apps.blood` | The apps it knows |
+| `src/windows.blood` | Every question it asks Windows |
+| `src/main.blood` | Options and keys |
+| `src/view.blood`, `eyes.blood`, `draw.blood` | The terminal app |
+| `src/report.blood`, `page.blood` | The report |
+| `src/tattle_tests.blood` | The tests. They run against a made-up PC |
 
 ## Rules that do not bend
 
@@ -46,5 +49,5 @@ npm run exe        build dist/tattle.exe
 2. Count chat logs. Never open them.
 3. The same access costs every company the same points.
 4. Say what was found, not what it might mean. "Allowed, last used 27 Dec" is a finding. "Spying on you" is not.
-5. The app has no runtime dependencies.
-6. Keep the script short enough to read in one sitting.
+5. No dependencies.
+6. Keep `look.blood` short enough to read in one sitting.

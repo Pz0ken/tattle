@@ -1,0 +1,247 @@
+/// The tests use a made-up PC: this layer answers instead of Windows.
+namespace tattle
+
+const PERMISSIONS: str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore"
+const RUN: str = r"HKCU\Software\Microsoft\Windows\CurrentVersion"
+
+layer FakePc: Pc {
+    fn keys(path: str) -> Vec<str> {
+        if path == r"$MODEL\Repository\Packages".replace("$MODEL", MODEL) { return ["Claude_1.2.3.0_x64__abc", "Contoso.OpenAI.ChatGPT_1.0_x64__abc"] }
+        if path == "$PERMISSIONS\\microphone" { return ["Claude_abc", "NonPackaged"] }
+        if path == "$PERMISSIONS\\webcam" { return ["Claude_abc"] }
+        if path == "HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts" { return ["com.anthropic.claude_browser_extension"] }
+        if path == "HKCU\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts" { return ["com.anthropic.claude_browser_extension"] }
+        []
+    }
+    fn values(path: str) -> Vec<RegValue> {
+        if path == "$RUN\\Run" {
+            return [
+                RegValue { name: "Claude", text: r"C:\Users\me\AppData\Local\AnthropicClaude\claude.exe --startup" },
+                RegValue { name: "Ollama", text: r"C:\Users\me\AppData\Local\Programs\Ollama\ollama app.exe" },
+            ]
+        }
+        // Ollama was switched off in Task Manager.
+        if path == "$RUN\\Explorer\\StartupApproved\\Run" { return [RegValue { name: "claude", raw: [2, 0] }, RegValue { name: "Ollama", raw: [3, 0] }] }
+        if path == "$PERMISSIONS\\microphone\\Claude_abc" { return [RegValue { name: "Value", text: "Allow" }, RegValue { name: "LastUsedTimeStart", number: 7 }] }
+        if path == "$PERMISSIONS\\webcam\\Claude_abc" { return [RegValue { name: "Value", text: "Prompt" }] }
+        if path == "HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe" { return [RegValue { name: "", text: r"C:\Program Files\Google\Chrome\Application\chrome.exe" }] }
+        []
+    }
+    fn programs() -> Vec<Program> {
+        [
+            Program { id: 7, path: r"C:\Program Files\WindowsApps\Claude_1.2.3.0_x64__abc\app\Claude.exe", memory: 300_000_000 },
+            Program { id: 8, path: r"C:\Program Files\WindowsApps\Claude_1.2.3.0_x64__abc\app\Claude.exe", memory: 240_000_000 },
+            Program { id: 9, path: r"C:\Windows\explorer.exe", memory: 1, window: true },
+        ]
+    }
+    fn connections() -> Vec<Connection> {
+        [
+            Connection { program: 7, listening: false, local: "192.168.1.2", port: 1, remote: "160.79.104.10" },
+            Connection { program: 7, listening: false, local: "192.168.1.2", port: 2, remote: "104.18.1.1" },
+            Connection { program: 7, listening: false, local: "192.168.1.2", port: 3, remote: "34.1.1.1" },
+            Connection { program: 7, listening: false, local: "127.0.0.1", port: 4, remote: "127.0.0.1" },
+            Connection { program: 8, listening: true, local: "0.0.0.0", port: 8123, remote: "0.0.0.0" },
+            Connection { program: 8, listening: true, local: "127.0.0.1", port: 9000, remote: "0.0.0.0" },
+            Connection { program: 9, listening: false, local: "192.168.1.2", port: 5, remote: "5.5.5.5" },
+        ]
+    }
+    fn known_names() -> Vec<KnownName> {
+        [
+            KnownName { address: "34.1.1.1", name: "o1.ingest.sentry.io" },
+            // Two sites behind one address: the app's own name wins.
+            KnownName { address: "104.18.1.1", name: "shop.example" },
+            KnownName { address: "104.18.1.1", name: "claude.ai" },
+        ]
+    }
+    fn scheduled_tasks() -> Vec<Startup> { [] }
+    fn when(file_time: u64) -> str { if file_time == 0 { "now" } else { "day $file_time" } }
+}
+
+/// A screen where someone presses q at once.
+layer FakeScreen: Screen {
+    fn start() -> Option<Before> { .None }
+    fn stop(before: Before) { let _ = before }
+    fn size() -> (i64, i64) { (100, 30) }
+    fn key(wait: u32) -> Option<Key> { .Some(Key { code: 0x51, letter: 'q' }) }
+    fn open(file: str) { let _ = file }
+}
+
+fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(path, std.bytes.of_str(text))? }
+fn app_named(s: Scan, name: str) -> App {
+    for a in s.apps { if a.name == name { return App { name: a.name.clone(), by: a.by.clone(), score: a.score, findings: a.findings.clone() } } }
+    App { name: "none", by: "", score: 0, findings: [] }
+}
+fn points(a: App, what: str) -> u64 {
+    for f in a.findings { if f.what == what { return f.pts } }
+    0
+}
+fn more(a: App, what: str) -> str {
+    for f in a.findings { if f.what == what { return f.more.clone() } }
+    "not found"
+}
+
+fn made_up_pc(folder: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let home = folder.replace("/", "\\")
+    for d in [r".claude\projects\one\deeper", r".codex\sessions", r"Roaming\Claude\logs", r"Local\Google\Chrome\User Data\Default\Extensions\abc\1.0\_locales\en"] {
+        std.sys.Fs.make_dir_all("$home\\$d")?
+    }
+    put("$home\\.claude.json", r#"{"mcpServers":{"github":{"env":{"KEY":"sk-secret"}}},"projects":{"C:/a":{"mcpServers":{"figma":{},"github":{}}},"C:/b":{}}}"#)?
+    put("$home\\.claude\\settings.json", "\u{feff}{ // a note\n \"permissions\": {\"defaultMode\": \"bypassPermissions\",}, }")?
+    put("$home\\.claude\\projects\\one\\a.jsonl", "private words")?
+    put("$home\\.claude\\projects\\one\\deeper\\b.jsonl", "private words")?
+    put("$home\\.claude\\projects\\one\\notes.txt", "not a log")?
+    put("$home\\.codex\\config.toml", "approval_policy = \"never\"\nsandbox_mode = \"danger-full-access\"\n[mcp_servers.docs]\n[mcp_servers.docs.env]\nKEY = \"sk-secret\"\n")?
+    put("$home\\Roaming\\Claude\\claude_desktop_config.json", "{}")?
+    put("$home\\Roaming\\Claude\\logs\\main.log", "x [umber-finch] worker forked y")?
+    let ext = "$home\\Local\\Google\\Chrome\\User Data\\Default\\Extensions\\abc\\1.0"
+    put("$ext\\manifest.json", r#"{"name":"__MSG_appName__","default_locale":"en","permissions":["cookies",{"odd":1}],"content_scripts":[{"matches":["<all_urls>"]}]}"#)?
+    put("$ext\\_locales\\en\\messages.json", r#"{"appname":{"message":"Page AI Helper"}}"#)?
+
+    let settings = std.sys.EnvMap.from([("USERPROFILE", home.clone()), ("APPDATA", "$home\\Roaming"), ("LOCALAPPDATA", "$home\\Local")])?
+    provide { FakePc, std.sys.Env.Fixed(move settings) } {
+        let s = look({ _ => () })
+        let json = std.json.encode(s)
+
+        let desktop = app_named(s, "Claude Desktop")
+        assert points(desktop, "Running right now with no window open") == 8
+        assert more(desktop, "Running right now with no window open") == "2 processes, 515 MB of memory"
+        assert more(desktop, "Starts by itself with Windows") == "Startup entry \"Claude\""
+        assert more(desktop, "Your microphone") == "Last used day 7"
+        assert points(desktop, "Your camera") == 0 // it still has to ask
+        assert points(desktop, "A bridge into Chrome, Brave") == 15
+        assert more(desktop, "Set that bridge up for 1 browser you do not have") == "Not found on this PC: Brave"
+        assert more(desktop, "3 open connections right now") == "160.79.104.10 (Anthropic), claude.ai, o1.ingest.sentry.io"
+        assert more(desktop, "An analytics or crash-report service") == "o1.ingest.sentry.io"
+        assert more(desktop, "Listening for other devices on your network") == "Port 8123"
+        assert points(desktop, "Umber Finch, the hidden device check, started on this PC") == 20
+        assert s.umber == 2
+        assert desktop.score == 94
+
+        let code = app_named(s, "Claude Code")
+        assert more(code, "2 tools plugged in") == "github, figma"
+        assert points(code, "Runs commands without asking") == 20
+        assert more(code, "2 chat logs on your disk") == "0 KB in ~\\.claude\\projects, readable by any program you run"
+
+        let codex = app_named(s, "Codex")
+        assert more(codex, "1 tool plugged in") == "docs"
+        assert points(codex, "Works with the sandbox off") == 20 && points(codex, "Never asks for approval") == 10
+
+        let ext = app_named(s, "Page AI Helper in Chrome")
+        assert ext.score == 35 && points(ext, "Every page you open") == 25
+
+        // Switched off in Task Manager, and nothing else points to it.
+        assert s.checked.contains("Ollama")
+        // "openai.chatgpt" is not at the start of that package name.
+        assert s.checked.contains("ChatGPT")
+        // Never a key, never a word from a chat, never your user folder.
+        assert !json.contains("sk-secret") && !json.contains("private words") && !json.contains(home.replace("\\", "\\\\"))
+        // Highest score first.
+        for i in 1..s.apps.len() { assert s.apps[i - 1].score >= s.apps[i].score }
+    }
+}
+
+test "a made-up PC gives exactly the right findings" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let dir = std.r#test.TempDir.new()?
+        let result: Option<()> = try made_up_pc(dir.path())
+        dir.close()?
+        assert result is .Some(_)
+    }
+}
+
+test "settings files with notes and extra commas still read" {
+    assert strict("{\"a\": \"// not a note, }\", // a note\n \"b\": [1, 2, ],\n}") == "{\"a\": \"// not a note, }\", \n \"b\": [1, 2 ]\n}"
+    assert strict(r#"{"a":"\\","b":1,}"#) == r#"{"a":"\\","b":1}"#
+}
+
+test "AI extensions are told apart from the rest" {
+    for name in ["ChatGPT", "Claude in Chrome", "Page AI Helper", "AI: notes", "Best GPT"] { assert is_ai(name) }
+    for name in ["MAIL", "Ai Wei Wei wallpaper", "PAID", "uBlock Origin", "Air AIR"] { assert !is_ai(name) }
+    assert allowed("not json").is_empty()
+}
+
+test "an address says only what it can" {
+    assert owner("160.79.104.10") == "Anthropic" && owner("104.18.2.2") == "behind Cloudflare"
+    assert owner("192.168.1.9") == "a device on your own network" && owner("8.8.8.8") == "name unknown" && owner("::5") == "name unknown"
+}
+
+test "text is measured in columns" {
+    assert width("abc") == 3 && width("\u{4f60}\u{597d}") == 4
+    assert cut("Claude Desktop", 8) == "Claude\u{2026}" && cut("abc", 3) == "abc"
+    assert wrap("one two three", 7) == ["one two", "three"]
+    for row in wrap(r"C:\a\very\long\path\without\spaces", 10) { assert width(row) <= 10 }
+}
+
+/// The text of a row without its colour codes.
+fn bare(line: str) -> str {
+    let out = ""
+    let code = false
+    for ch in line.chars() {
+        if ch == 27 { code = true } else if code { if ch == 'm' { code = false } } else { out.push_char(ch) }
+    }
+    out
+}
+fn fills(g: Grid, cols: i64, rows: i64) -> bool {
+    let lines = g.lines()
+    if lines.len().to_i64() != rows { return false }
+    for l in lines { if width(bare(l)) != cols { return false } }
+    true
+}
+
+test "every screen fills the window exactly, at every size" {
+    let crowd = sample()
+    for i in 0..14 { crowd.apps.push(App { name: "\u{4f60}\u{597d} extension with a very long name $i", by: "Edge extension", score: i, findings: [] }) }
+    let nobody = sample()
+    nobody.apps.clear()
+    let one = sample()
+    one.apps.truncate(1)
+    for size in [(60i64, 20i64), (80, 24), (99, 31), (120, 30), (120, 40), (203, 61)] {
+        let (cols, rows) = size
+        assert fills(searching(cols, rows, "running programs", 1.0, false), cols, rows)
+        for since in [0.0f64, 0.3, 9.0] {
+            assert fills(view(nobody, State { since }, cols, rows), cols, rows)
+            assert fills(view(one, State { since }, cols, rows), cols, rows)
+            for pick in [0i64, 5, 13, 21] { assert fills(view(crowd, State { pick, since }, cols, rows), cols, rows) }
+        }
+    }
+}
+
+test "the chosen app is always on screen" {
+    for pick in 0i64..30 {
+        let (n, first, _) = columns(80, 30, pick)
+        assert pick >= first && pick < first + n
+    }
+}
+
+test "scrolling to the end shows the last finding" {
+    let s = sample()
+    let end = max_scroll(s, 0, 80, 24)
+    assert bare(std.text.join(view(s, State { scroll: end }, 80, 24).lines(), "\n")).contains("Settings > Apps > Startup")
+}
+
+test "keys do what the bottom row says" {
+    assert action(Key { code: 0x25, letter: 0 }) is .Pick(d) && d == 1
+    assert action(Key { code: 0x28, letter: 0 }) is .Scroll(d) && d == 1
+    assert action(Key { code: 0x52, letter: 'r' }) is .Report
+    assert action(Key { code: 0x43, letter: 3 }) is .Quit
+    assert action(Key { code: 0x43, letter: 'c' }) is .Nothing
+}
+
+test "q quits the app" {
+    provide { FakePc, FakeScreen, std.sys.Stdio.Capture, std.sys.Env.Empty, std.sys.MemFs } { assert app(Options { demo: true }).apps.len() == 8 }
+}
+
+test "the report blocks the network and loads nothing" {
+    let page = fill(sample())
+    assert page.contains("default-src 'none'") && !page.contains("connect-src")
+    for bad in ["<link", "<script src", "@import", "fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "https://", "/*DATA*/", "/*FONTS*/"] { assert !page.contains(bad) }
+    // The one address in it names the SVG format. Browsers do not open it.
+    assert page.replace("http://www.w3.org/2000/svg", "").contains("http://") == false
+}
+
+test "a finding cannot break out of the report" {
+    let s = sample()
+    s.apps[0].name = "</script><script>alert(1)</script>"
+    let page = fill(s)
+    assert !page.contains("<script>alert") && page.contains("\\u003c/script>\\u003cscript>alert(1)")
+}

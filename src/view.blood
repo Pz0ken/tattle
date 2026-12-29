@@ -1,0 +1,271 @@
+/// Turns the result into one screen. No keys and no clock in here, so it is easy to test.
+namespace tattle
+
+/// `t` counts seconds since the start, `since` counts seconds since the result came in.
+pub struct State { pub pick: i64 = 0, pub scroll: i64 = 0, pub note: str = "", pub t: f64 = 0.0, pub since: f64 = 9.0, pub calm: bool = false }
+/// A key and what it does, for the bottom row.
+priv struct Hint { key: str, does: str }
+
+pub const MIN_COLS: i64 = 60
+pub const MIN_ROWS: i64 = 20
+priv const PAD: i64 = 3
+pub const VERBS: [str; 5] = ["SEES", "TOUCHES", "TALKS TO", "KEEPS", "RUNS"]
+
+pub fn verb_name(v: str) -> str {
+    match v { "SEES" => "Sees", "TOUCHES" => "Touches", "TALKS TO" => "Talks to", "KEEPS" => "Keeps", _ => "Runs" }
+}
+
+pub fn headline(s: Scan) -> str {
+    if s.apps.is_empty() { return "No AI apps found here." }
+    if s.apps[0].score == 0 { "Your AI apps are asleep." } else { "${s.apps[0].name} can see the most." }
+}
+
+/// `x`, but never under `low` or over `high`. `low` wins.
+priv fn between(low: i64, x: i64, high: i64) -> i64 { std.num.max(low, std.num.min(x, high)) }
+priv fn scene_rows(rows: i64) -> i64 { between(9, if rows < 28 { rows * 42 / 100 } else { rows / 2 }, 24) }
+/// An eye closes for a moment every 6.5 seconds, each at its own time.
+priv fn blink(t: f64, i: i64) -> f64 {
+    let turn = (t + i.to_f64() * 1.7) / 6.5
+    let p = (turn - std.f64.floor(turn)) * 6.5
+    if p < 0.16 { std.f64.abs(p - 0.08) / 0.08 } else { 1.0 }
+}
+/// Goes from 0 to 1, swings a little past it and comes to rest.
+priv fn settle(t: f64) -> f64 {
+    if t <= 0.0 { 0.0 } else if t >= 1.1 { 1.0 } else { 1.0 - std.f64.exp(-6.0 * t) * std.f64.cos(9.0 * t) }
+}
+
+/// One big eye that looks around, for while TATTLE works, or sleeps when there is nothing to show.
+priv fn big_eye(cols: i64, rows: i64, title: str, text: str, t: f64, awake: bool, calm: bool) -> Grid {
+    let g = Grid.new(cols, rows)
+    let scene = rows * 74 / 100
+    let ground = (scene * 2 - 1).to_f64()
+    let r = std.f64.round(std.f64.min(ground * 0.33, cols.to_f64() * 0.13))
+    let x = std.f64.round(cols.to_f64() * 0.74)
+    let a = t * 1.7
+    let eye = Eye {
+        foot: x + 1.0, x, y: std.f64.round(ground - r * 1.75), r, stalk: std.f64.max(2.0, r * 0.3), hot: awake,
+        open: if !awake { 0.0 } else if calm { 1.0 } else { blink(t, 0) },
+        look_x: if awake { std.f64.sin(a) * r * 0.26 } else { 0.0 },
+        look_y: if awake { std.f64.sin(a * 1.7) * r * 0.16 } else { 0.0 },
+    }
+    paint(mut g, scene, ground, [eye], true)
+    let room = (x - r).to_i64() - PAD - 2
+    g.text(PAD, 6, cut(title, room), INK, true)
+    let y: i64 = 8
+    for l in wrap(text, room) {
+        if y < 12 { g.text(PAD, y, l, SOFT, false) }
+        y += 1
+    }
+    for y in scene..rows { g.fill(y, 0, cols, SKIN) }
+    if awake { g.text(PAD, scene + 1, cut("Reading settings only. Nothing leaves this PC.", cols - PAD * 2), INK, false) }
+    g
+}
+
+pub fn searching(cols: i64, rows: i64, step: str, t: f64, calm: bool) -> Grid {
+    let g = big_eye(cols, rows, "tells on your AI apps", "Looking at $step", t, true, calm)
+    hints(mut g, [], "")
+    g
+}
+
+pub fn view(scan: Scan, s: State, cols: i64, rows: i64) -> Grid {
+    if scan.apps.is_empty() {
+        let g = big_eye(cols, rows, headline(scan), "Checked for ${std.text.join(scan.checked, ", ")}.", s.t, false, s.calm)
+        hints(mut g, [Hint { key: "q", does: "quit" }], s.note)
+        return g
+    }
+    let g = Grid.new(cols, rows)
+    let scene = scene_rows(rows)
+    crowd(mut g, scan, s, scene)
+    app_details(mut g, scan, s, scene + 4)
+    g
+}
+
+/// How many apps fit, the first one, and how wide each is. The highest score stands on the right.
+pub fn columns(cols: i64, count: i64, pick: i64) -> (i64, i64, i64) {
+    let n = between(1, std.num.min((cols - PAD * 2) / 13, 9), count)
+    let first = between(0, pick - n + 1, count - n)
+    (n, first, std.num.min((cols - PAD * 2) / n, 18))
+}
+
+/// The eyes, the ground, and a score and a name under every stalk.
+priv fn crowd(mut g: Grid, scan: Scan, s: State, scene: i64) {
+    let (n, first, w) = columns(g.cols, scan.apps.len().to_i64(), s.pick)
+    let ground = (scene * 2 - 1).to_f64()
+    let left = g.cols - PAD - w * n
+    // The big logo needs room. A normal window gets the name as plain text.
+    let big = g.cols >= 100 && scene >= 18
+    let line = headline(scan)
+    let line_y: i64 = if big { 6 } else { 2 }
+    let line_end = (PAD + std.num.max(width(line), if big { LOGO_WIDTH } else { 0 }) + 2).to_f64()
+
+    // One scale for everyone, small enough that no eye covers the logo or the line under it.
+    let scale = 1.0
+    for i in 0..n {
+        let score = scan.apps[(first + n - 1 - i).to_u64()].score
+        if score == 0 { continue }
+        let r = radius(score, w, ground)
+        let above = if middle(left, w, i) - r - 2.0 < line_end { (line_y * 2 + 3).to_f64() } else { 1.0 }
+        scale = std.f64.min(scale, (ground - 3.0 - r * 2.0 - above) / score.to_f64())
+    }
+    scale = std.f64.max(0.02, scale)
+
+    let eyes: Vec<Eye> = []
+    for i in 0..n {
+        let score = scan.apps[(first + n - 1 - i).to_u64()].score
+        let points = score.to_f64()
+        let r = radius(score, w, ground)
+        let foot = middle(left, w, i)
+        let up = if s.calm { 1.0 } else { settle(s.since - i.to_f64() * 0.05) }
+        let lean = std.f64.min(w.to_f64() * 0.1, points * 0.05) * (if i % 2 == 1 { -1.0 } else { 1.0 })
+        let x = foot + lean * up
+        let y = ground - (2.5 + points * scale) * up - r * 0.9
+        let open = if s.calm { openness(score) } else { openness(score) * blink(s.t, i) }
+        eyes.push(Eye {
+            foot: std.f64.round(foot), r, stalk: std.f64.max(2.0, std.f64.round(r * 0.36)), hot: score >= HOT,
+            // Whole pixels once it stands still.
+            x: if up == 1.0 { std.f64.round(x) } else { x }, y: if up == 1.0 { std.f64.round(y) } else { y },
+            open: if score == 0 { 0.0 } else { std.f64.max(0.04, open) },
+        })
+    }
+    // Everyone looks at the one you picked.
+    let chosen = first + n - 1 - s.pick
+    let to = eyes[chosen.to_u64()]
+    for i in 0..n {
+        let e = eyes[i.to_u64()]
+        let idle = if s.calm { 0.0 } else { std.f64.sin(s.t * 1.3) * e.r * 0.1 }
+        let look = (idle, 0.0f64)
+        if i != chosen { look = look_at(e.x, e.y, e.r, to.x, to.y) }
+        let (dx, dy) = look
+        e.look_x = if e.r < SMALL { std.f64.round(dx) } else { dx }
+        e.look_y = if e.r < SMALL { std.f64.round(dy) } else { dy }
+        eyes[i.to_u64()] = e
+    }
+    paint(mut g, scene, ground, eyes, big)
+    if !big { g.text(PAD, 1, "TATTLE", INK, true) }
+    g.text(PAD, line_y, cut(line, g.cols - PAD * 2), if big { INK } else { SOFT }, big)
+
+    for y in scene..scene + 3 { g.fill(y, 0, g.cols, SKIN) }
+    for i in 0..n {
+        let app = scan.apps[(first + n - 1 - i).to_u64()]
+        let me = i == chosen
+        let color = if me { PAPER } else { INK }
+        let mid = std.f64.round(middle(left, w, i)).to_i64()
+        let names = wrap(app.name, w - 2)
+        if names.len() > 2 {
+            let rest = "${names[1]} ${names[2]}"
+            names.truncate(1)
+            names.push(cut(rest, w - 2))
+        }
+        if me { for y in 0..names.len().to_i64() + 1 { g.fill(scene + y, mid - w / 2, mid - w / 2 + w, INK) } }
+        let number = "${app.score}"
+        g.text(mid - width(number) / 2, scene, number, color, true)
+        let y = scene + 1
+        for name in names {
+            g.text(mid - width(name) / 2, y, name, color, me)
+            y += 1
+        }
+    }
+}
+priv fn middle(left: i64, w: i64, i: i64) -> f64 { left.to_f64() + w.to_f64() * (i.to_f64() + 0.5) }
+priv fn radius(score: u64, w: i64, ground: f64) -> f64 {
+    std.f64.max(4.0, std.f64.round(std.f64.min(w.to_f64() * 0.44, ground * 0.2) * (0.8 + score.to_f64() * 0.002)))
+}
+
+/// What the chosen app can reach.
+priv fn app_details(mut g: Grid, scan: Scan, s: State, y0: i64) {
+    let app = scan.apps[s.pick.to_u64()]
+    let name = cut(app.name, g.cols - 34)
+    g.text(PAD, y0, name, INK, true)
+    g.text(PAD + width(name) + 2, y0, cut(app.by, 24), SOFT, false)
+    let total = "${app.score} out of 100"
+    g.text(g.cols - PAD - width(total), y0, total, if app.score >= HOT { RED } else { INK }, true)
+
+    let body = details(app.findings, g.cols - PAD * 2)
+    let room = std.num.max(0, g.rows - y0 - 3)
+    let from = between(0, s.scroll, body.len().to_i64() - room)
+    for i in 0..std.num.min(room, body.len().to_i64() - from) {
+        for p in body[(from + i).to_u64()].pieces { g.text(PAD + p.x, y0 + 1 + i, p.text, p.color, p.bold) }
+    }
+    let count = scan.apps.len().to_i64()
+    let (n, _, _) = columns(g.cols, count, s.pick)
+    let keys: Vec<Hint> = [Hint { key: "\u{2190} \u{2192}", does: if count > n { "app ${s.pick + 1} of $count" } else { "app" } }]
+    if body.len().to_i64() > room {
+        keys.push(Hint { key: "\u{2191} \u{2193}", does: if from + room < body.len().to_i64() { "more below" } else { "scroll" } })
+    }
+    keys.push(Hint { key: "r", does: "full report" })
+    keys.push(Hint { key: "q", does: "quit" })
+    hints(mut g, keys, s.note)
+}
+
+/// The furthest you can scroll, so the arrow keys never run past the end.
+pub fn max_scroll(scan: Scan, pick: i64, cols: i64, rows: i64) -> i64 {
+    if scan.apps.is_empty() { return 0 }
+    let room = std.num.max(0, rows - scene_rows(rows) - 7)
+    std.num.max(0, details(scan.apps[pick.to_u64()].findings, cols - PAD * 2).len().to_i64() - room)
+}
+
+priv struct Piece { x: i64, text: str, color: u32, bold: bool = false }
+priv struct Row { pieces: Vec<Piece> = [] }
+
+priv fn details(findings: [Finding], w: i64) -> Vec<Row> {
+    let out: Vec<Row> = []
+    if findings.is_empty() {
+        out.push(Row {})
+        for l in wrap("Installed, but not running, not starting by itself, and holding none of the access TATTLE checks for.", w) {
+            out.push(Row { pieces: [Piece { x: 0, text: l.clone(), color: SOFT }] })
+        }
+        return out
+    }
+    let col: i64 = 11
+    let room = w - col - 6
+    for v in VERBS {
+        let first_group = true
+        for f in findings {
+            if f.verb != v { continue }
+            if first_group { out.push(Row {}) }
+            let first_row = true
+            for l in wrap(f.what, room) {
+                let row = Row {}
+                if first_row {
+                    let points = "+${f.pts}"
+                    if first_group { row.pieces.push(Piece { x: 0, text: verb_name(v), color: INK, bold: true }) }
+                    row.pieces.push(Piece { x: w - width(points), text: points, color: INK, bold: true })
+                }
+                row.pieces.push(Piece { x: col, text: l.clone(), color: INK, bold: true })
+                out.push(row)
+                first_row = false
+            }
+            first_group = false
+            if !f.more.is_empty() {
+                for l in wrap(f.more, room) { out.push(Row { pieces: [Piece { x: col, text: l.clone(), color: SOFT }] }) }
+            }
+            if !f.fix.is_empty() {
+                let arrow = true
+                for l in wrap(f.fix, room - 2) {
+                    let row = Row { pieces: [Piece { x: col + 2, text: l.clone(), color: DEEP }] }
+                    if arrow { row.pieces.push(Piece { x: col, text: "\u{2192}", color: DEEP }) }
+                    out.push(row)
+                    arrow = false
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The bottom row: which keys work, and a message on the right.
+priv fn hints(mut g: Grid, list: [Hint], note: str) {
+    let y = g.rows - 1
+    g.fill(y, 0, g.cols, INK)
+    let x = PAD
+    for h in list {
+        g.text(x, y, h.key, SKIN, true)
+        x += width(h.key) + 1
+        g.text(x, y, h.does, PAPER, false)
+        x += width(h.does) + 3
+    }
+    if !note.is_empty() {
+        let n = cut(note, g.cols - x - PAD)
+        g.text(g.cols - PAD - width(n), y, n, SKIN, true)
+    }
+}

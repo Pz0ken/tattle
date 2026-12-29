@@ -1,0 +1,629 @@
+/// The checks. Read this file to see what TATTLE looks at and how many points each thing costs.
+/// The line `needs { Pc, std.sys.Fs, std.sys.Env }` is a promise the compiler keeps: a check can ask
+/// Windows, read files and read settings. It cannot use the network.
+namespace tattle
+
+@derive(std.Json)
+pub struct Finding { pub verb: str, pub pts: u64, pub what: str, pub more: str, pub fix: str }
+@derive(std.Json)
+pub struct App { pub name: str, pub by: str, pub score: u64, pub findings: Vec<Finding> }
+/// umber: -1 no Claude Desktop, 0 no trace, 1 switched on, 2 started, 3 ran.
+@derive(std.Json)
+pub struct Scan { pub made: str, pub umber: i64, pub checked: Vec<str>, pub apps: Vec<App> }
+
+/// What we know so far about one app.
+priv struct Case { app: Known, here: bool = false, findings: Vec<Finding> = [], programs: Vec<Program> = [] }
+
+/// The points are fixed for each kind of access and the same for every company.
+priv fn Case.add(mut c: Case, verb: str, pts: u64, what: str, more: str, fix: str) needs { std.sys.Env } {
+    c.here = true
+    let user = env("USERPROFILE")
+    let shown = if user.is_empty() { more.clone() } else { more.replace(user, "~") }
+    c.findings.push(Finding { verb: verb.clone(), pts, what: what.clone(), more: shown, fix: fix.clone() })
+}
+
+pub fn look(step: str -> ()) -> Scan needs { Pc, std.sys.Fs, std.sys.Env } {
+    let cases: Vec<Case> = []
+    for app in move known_apps() { cases.push(Case { app: move app }) }
+
+    step("installed apps")
+    installed(mut cases)
+    step("running programs")
+    running(mut cases)
+    step("things that start with Windows")
+    starts(mut cases)
+    step("camera, microphone and screen permissions")
+    permissions(mut cases)
+    step("bridges into your browsers")
+    bridges(mut cases)
+    step("tools plugged into your AI")
+    tools(mut cases)
+    step("modes that skip asking you")
+    no_ask(mut cases)
+    step("chat logs left on your disk")
+    logs(mut cases)
+    step("who they are talking to")
+    talks(mut cases)
+    step("Umber Finch traces")
+    let umber = umber_finch(mut cases)
+    step("AI browser extensions")
+    let apps = extensions()
+
+    let checked: Vec<str> = []
+    for c in move cases {
+        if c.here { apps.push(scored(c.app.name, c.app.by, move c.findings)) } else { checked.push(c.app.name.clone()) }
+    }
+    apps.sort_by { a, b => if a.score != b.score { b.score.cmp(a.score) } else { a.name.cmp(b.name) } }
+    Scan { made: Pc.when(0), umber, checked, apps }
+}
+
+priv fn scored(name: str, by: str, move findings: Vec<Finding>) -> App {
+    let score: u64 = 0
+    for f in findings { score += f.pts }
+    findings.sort_by { a, b => b.pts.cmp(a.pts) }
+    App { name: name.clone(), by: by.clone(), score: if score > 100 { 100 } else { score }, findings }
+}
+
+// ------------------------------------------------------------------ small helpers
+
+priv fn env(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+priv fn low(s: str) -> str { std.text.ascii_lower_str(s) }
+priv fn count(n: u64, one: str) -> str {
+    if n == 1 { "1 $one" } else if one.ends_with("s") { "$n ${one}es" } else { "$n ${one}s" }
+}
+priv fn add_once(mut list: Vec<str>, x: str) { if !x.is_empty() && !list.contains(x) { list.push(x.clone()) } }
+
+pub fn size(b: u64) -> str {
+    if b >= 1_073_741_824 {
+        let tenths = (b * 10 + 536_870_912) / 1_073_741_824
+        "${tenths / 10}.${tenths % 10} GB"
+    } else if b >= 1_048_576 {
+        "${(b + 524_288) / 1_048_576} MB"
+    } else {
+        "${(b + 512) / 1024} KB"
+    }
+}
+
+priv fn exists(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+priv fn list(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } { std.sys.Fs.list(path) ?? [] }
+priv fn folders(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for e in list(path) { if e.kind is .Dir { out.push(e.name.clone()) } }
+    out
+}
+
+/// A value of a registry key, by name. The name "" is the key's default value.
+priv fn value(values: Vec<RegValue>, name: str) -> Option<RegValue> {
+    for v in values {
+        if std.text.eq_ignore_ascii_case(v.name, name) {
+            return .Some(RegValue { name: v.name.clone(), text: v.text.clone(), number: v.number, raw: v.raw.clone() })
+        }
+    }
+    .None
+}
+priv fn text_value(values: Vec<RegValue>, name: str) -> str {
+    if value(values, name) is .Some(v) { v.text.clone() } else { "" }
+}
+
+// ------------------------------------------------------------------ installed
+
+priv const MODEL: str = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel"
+priv const UNINSTALL: [str; 3] = [
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+    r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall",
+    r"HKLM\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+]
+
+priv fn installed(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    let packages = Pc.keys(r"$MODEL\Repository\Packages")
+    let names: Vec<str> = []
+    for root in UNINSTALL {
+        for k in Pc.keys(root) { names.push(low(text_value(Pc.values("$root\\$k"), "DisplayName"))) }
+    }
+    let user = env("USERPROFILE")
+    for c in mut cases {
+        for p in packages { if from_package(p, c.app) { c.here = true } }
+        for n in names { if begins(n, c.app.installed) { c.here = true } }
+        if !c.app.folder.is_empty() && exists("$user\\${c.app.folder}") { c.here = true }
+    }
+}
+
+priv fn from_package(id: str, app: Known) -> bool { !app.package.is_empty() && low(id).starts_with(app.package) }
+
+// ------------------------------------------------------------------ runs
+
+priv fn running(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
+    let all = Pc.programs()
+    for c in mut cases {
+        let memory: u64 = 0
+        let window = false
+        for p in all {
+            if !has(low(p.path), c.app.path) { continue }
+            memory += p.memory
+            if p.window { window = true }
+            c.programs.push(Program { id: p.id, path: p.path.clone(), memory: p.memory, window: p.window })
+        }
+        if c.programs.is_empty() { continue }
+        let more = "${count(c.programs.len(), "process")}, ${size(memory)} of memory"
+        if window || c.app.command_line {
+            c.add("RUNS", 3, "Running right now", more, "")
+        } else {
+            c.add("RUNS", 8, "Running right now with no window open", more, "Quit it from the tray icon, not just the X button.")
+        }
+    }
+}
+
+priv fn starts(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
+    let found: Vec<Startup> = []
+    for hive in ["HKCU", "HKLM"] {
+        let switches = Pc.values("$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run")
+        for v in Pc.values("$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Run") {
+            // An odd first byte means it was switched off in Task Manager.
+            if value(switches, v.name) is .Some(s) && s.raw.len() > 0 && s.raw[0] % 2 == 1 { continue }
+            found.push(Startup { label: "Startup entry \"${v.name}\"", command: v.text.clone() })
+        }
+    }
+    let services = r"HKLM\System\CurrentControlSet\Services"
+    for name in Pc.keys(services) {
+        let v = Pc.values("$services\\$name")
+        let automatic = value(v, "Start") is .Some(x) && x.number == 2
+        let is_program = value(v, "Type") is .Some(x) && (x.number & 0x30) != 0
+        if automatic && is_program { found.push(Startup { label: "Windows service \"$name\"", command: text_value(v, "ImagePath") }) }
+    }
+    for t in Pc.scheduled_tasks() { found.push(Startup { label: "Scheduled task \"${t.label}\"", command: t.command.clone() }) }
+
+    let store = "$MODEL\\SystemAppData"
+    let packages = Pc.keys(store)
+    for c in mut cases {
+        let hits: Vec<str> = []
+        for s in found { if has(low(s.command), c.app.path) { add_once(mut hits, s.label) } }
+        for p in packages {
+            if !from_package(p, c.app) { continue }
+            for task in Pc.keys("$store\\$p") {
+                let state = value(Pc.values("$store\\$p\\$task"), "State")
+                if state is .Some(x) && (x.number == 2 || x.number == 4) { add_once(mut hits, "Startup task \"$task\"") }
+            }
+        }
+        if !hits.is_empty() {
+            c.add("RUNS", 8, "Starts by itself with Windows", std.text.join(hits, ", "), "Settings > Apps > Startup, or the Services app.")
+        }
+    }
+}
+
+// ------------------------------------------------------------------ sees
+
+priv struct Permission { key: str, name: str, title: str, pts: u64 }
+
+priv fn permissions(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
+    let kinds: Vec<Permission> = [
+        Permission { key: "microphone", name: "microphone", title: "Microphone", pts: 15 },
+        Permission { key: "webcam", name: "camera", title: "Camera", pts: 15 },
+        Permission { key: "graphicsCaptureProgrammatic", name: "screen", title: "Screen", pts: 15 },
+        Permission { key: "location", name: "location", title: "Location", pts: 10 },
+        Permission { key: "broadFileSystemAccess", name: "whole file system", title: "File system", pts: 15 },
+        Permission { key: "contacts", name: "contacts", title: "Contacts", pts: 10 },
+    ]
+    for kind in kinds {
+        let root = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\${kind.key}"
+        for place in [root.clone(), "$root\\NonPackaged"] {
+            for k in Pc.keys(place) {
+                let id = low(k.replace("#", "\\"))
+                for c in mut cases {
+                    if !has(id, c.app.path) && !from_package(id, c.app) { continue }
+                    let v = Pc.values("$place\\$k")
+                    let used = if value(v, "LastUsedTimeStart") is .Some(x) && x.number > 0 { Pc.when(x.number) } else { "" }
+                    let answer = text_value(v, "Value")
+                    // "Prompt" means it still has to ask you.
+                    if answer == "Deny" || (answer != "Allow" && used.is_empty()) { continue }
+                    let more = if used.is_empty() { "Allowed, no use recorded" } else { "Last used $used" }
+                    c.add("SEES", kind.pts, "Your ${kind.name}", more, "Settings > Privacy & security > ${kind.title}")
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ touches
+
+priv fn profile(b: Browser) -> str needs { std.sys.Env } { "${env("LOCALAPPDATA")}\\${b.key}\\User Data" }
+
+priv fn bridges(mut cases: Vec<Case>) needs { Pc, std.sys.Fs, std.sys.Env } {
+    for c in mut cases {
+        if c.app.bridge.is_empty() { continue }
+        let found: Vec<str> = []
+        let missing: Vec<str> = []
+        for b in browsers() {
+            let bridged = false
+            for hive in ["HKCU", "HKLM"] {
+                for host in Pc.keys("$hive\\Software\\${b.key}\\NativeMessagingHosts") { if has(low(host), c.app.bridge) { bridged = true } }
+            }
+            if !bridged { continue }
+            found.push(b.name.clone())
+            if !browser_here(b) { missing.push(b.name.clone()) }
+        }
+        if found.is_empty() { continue }
+        c.add(
+            "TOUCHES", 15, "A bridge into ${std.text.join(found, ", ")}",
+            "Lets its browser extension talk to a program outside the browser. It does nothing until the matching extension is installed.",
+            "Remove the browser extension if you do not use it.",
+        )
+        if !missing.is_empty() {
+            c.add("TOUCHES", 5, "Set that bridge up for ${count(missing.len(), "browser")} you do not have", "Not found on this PC: ${std.text.join(missing, ", ")}", "")
+        }
+    }
+}
+
+priv fn browser_here(b: Browser) -> bool needs { Pc, std.sys.Fs, std.sys.Env } {
+    for hive in ["HKCU", "HKLM"] {
+        let path = text_value(Pc.values("$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${b.exe}"), "")
+        if low(path).contains(b.at) { return true }
+    }
+    exists("${profile(b)}\\Local State")
+}
+
+/// Every folder Claude Desktop may keep its settings in.
+priv fn claude_folders() -> Vec<str> needs { std.sys.Fs, std.sys.Env } {
+    let local = env("LOCALAPPDATA")
+    let all: Vec<str> = ["${env("APPDATA")}\\Claude", "$local\\Claude-Data"]
+    for p in folders("$local\\Packages") {
+        if low(p).starts_with("claude_") {
+            all.push("$local\\Packages\\$p\\LocalCache\\Roaming\\Claude")
+            all.push("$local\\Packages\\$p\\LocalCache\\Local\\Claude-Data")
+        }
+    }
+    all.retain { p => exists(p) }
+    all
+}
+
+priv fn tools(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
+    let user = env("USERPROFILE")
+    let desktop: Vec<str> = []
+    for d in claude_folders() { tool_names(settings("$d\\claude_desktop_config.json"), mut desktop) }
+    let code: Vec<str> = []
+    let config = settings("$user\\.claude.json")
+    tool_names(config, mut code)
+    project_tools(config, mut code)
+    let codex: Vec<str> = []
+    for line in lines("$user\\.codex\\config.toml") {
+        // [mcp_servers.name] or [mcp_servers."name"], but not [mcp_servers.name.env]
+        if line.starts_with("[mcp_servers.") && line.ends_with("]") {
+            let name = line[13..line.len() - 1].clone().replace("\"", "")
+            if !name.contains(".") { add_once(mut codex, name) }
+        }
+    }
+    for c in mut cases {
+        let names: Vec<str> = match c.app.name {
+            "Claude Desktop" => desktop.clone(),
+            "Claude Code" => code.clone(),
+            "Codex" => codex.clone(),
+            "Cursor" => tools_in("$user\\.cursor\\mcp.json"),
+            "Gemini CLI" => tools_in("$user\\.gemini\\settings.json"),
+            "Windsurf" => tools_in("$user\\.codeium\\windsurf\\mcp_config.json"),
+            "Antigravity" => tools_in("$user\\.gemini\\antigravity\\mcp_config.json"),
+            _ => [],
+        }
+        if names.is_empty() || !c.here { continue }
+        let pts = if names.len() > 5 { 15 } else { names.len() * 3 }
+        c.add("TOUCHES", pts, "${count(names.len(), "tool")} plugged in", std.text.join(names, ", "), "Remove the ones you forgot about from its MCP settings.")
+    }
+}
+
+priv fn tools_in(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    tool_names(settings(path), mut out)
+    out
+}
+
+/// Adds the names under "mcpServers". Only the names: what is inside may hold your keys.
+priv fn tool_names(json: str, mut out: Vec<str>) {
+    let _ = try add_tools(std.json.Cursor.new(json), mut out)
+}
+priv fn add_tools(c: std.json.Cursor, mut out: Vec<str>) fails { std.json.Bad } {
+    if c.opt_field("mcpServers")? is .Some(found) {
+        let servers = found
+        while servers.next_field()? is .Some(f) { add_once(mut out, f.key_str()?) }
+    }
+}
+priv fn project_tools(json: str, mut out: Vec<str>) {
+    let _ = try add_project_tools(json, mut out)
+}
+priv fn add_project_tools(json: str, mut out: Vec<str>) fails { std.json.Bad } {
+    if std.json.Cursor.new(json).opt_field("projects")? is .Some(found) {
+        let projects = found
+        while projects.next_field()? is .Some(p) {
+            let inside = p.value
+            add_tools(inside, mut out)?
+        }
+    }
+}
+
+priv fn lines(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for l in read(path).lines() { out.push(l.trim().clone()) }
+    out
+}
+priv fn read(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) ?? []
+    let s = std.text.from_utf8_lossy(bytes)
+    if s.starts_with("\u{feff}") { s[3..].clone() } else { s }
+}
+
+/// A settings file as strict JSON. Some apps allow `//` lines and a comma after the last item.
+priv fn settings(path: str) -> str needs { std.sys.Fs } { strict(read(path)) }
+pub fn strict(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let quoted = false
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if quoted {
+            out.push_byte(b)
+            if b == '\\' && i + 1 < s.len() {
+                i += 1
+                out.push_byte(s.byte(i))
+            } else if b == '"' {
+                quoted = false
+            }
+        } else if b == '/' && i + 1 < s.len() && s.byte(i + 1) == '/' {
+            while i < s.len() && s.byte(i) != '\n' { i += 1 }
+            continue
+        } else if b == ',' && closes(s, i + 1) {
+            // a comma with nothing after it
+        } else {
+            if b == '"' { quoted = true }
+            out.push_byte(b)
+        }
+        i += 1
+    }
+    out.to_str() ?? ""
+}
+priv fn closes(s: str, from: u64) -> bool {
+    for i in from..s.len() {
+        let b = s.byte(i)
+        if b == '}' || b == ']' { return true }
+        if b != ' ' && b != '\n' && b != '\r' && b != '\t' { return false }
+    }
+    false
+}
+
+priv fn no_ask(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
+    let user = env("USERPROFILE")
+    let code = std.json.Cursor.new(settings("$user\\.claude\\settings.json"))
+    let mode = (code.field("permissions")?.field("defaultMode")?.as_str()?) catch { std.json.Bad { .. } => "" }
+    let sandbox_off = false
+    let never_asks = false
+    for line in lines("$user\\.codex\\config.toml") {
+        let plain = line.replace(" ", "")
+        if plain.starts_with("sandbox_mode=\"danger-full-access\"") { sandbox_off = true }
+        if plain.starts_with("approval_policy=\"never\"") { never_asks = true }
+    }
+    for c in mut cases {
+        if c.app.name == "Claude Code" && mode == "bypassPermissions" {
+            c.add("TOUCHES", 20, "Runs commands without asking", "permissions.defaultMode = bypassPermissions", "Set defaultMode to \"default\" in ~/.claude/settings.json.")
+        }
+        if c.app.name == "Codex" && sandbox_off {
+            c.add("TOUCHES", 20, "Works with the sandbox off", "sandbox_mode = danger-full-access", "Set sandbox_mode to \"workspace-write\" in ~/.codex/config.toml.")
+        }
+        if c.app.name == "Codex" && never_asks {
+            c.add("TOUCHES", 10, "Never asks for approval", "approval_policy = never", "Set approval_policy to \"on-request\".")
+        }
+    }
+}
+
+// ------------------------------------------------------------------ keeps
+
+/// Counts chat logs and adds up their size. It never opens one.
+priv fn logs(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
+    let user = env("USERPROFILE")
+    for c in mut cases {
+        if c.app.logs.is_empty() { continue }
+        let root = "$user\\${c.app.logs}"
+        let files: u64 = 0
+        let bytes: u64 = 0
+        let todo: Vec<str> = [root.clone()]
+        while (try todo.pop()).ok() is .Some(dir) {
+            for e in list(dir) {
+                let path = "$dir\\${e.name}"
+                if e.kind is .Dir {
+                    todo.push(path)
+                } else if e.name.ends_with(".jsonl") || e.name.ends_with(".json") {
+                    files += 1
+                    bytes += (std.sys.Fs.lstat(path)?.len) catch { std.sys.IoError { .. } => 0 }
+                }
+            }
+        }
+        if files > 0 {
+            c.add("KEEPS", 10, "${count(files, "chat log")} on your disk", "${size(bytes)} in $root, readable by any program you run", "Delete old ones, or shorten how long they are kept.")
+        }
+    }
+}
+
+// ------------------------------------------------------------------ talks to
+
+priv fn talks(mut cases: Vec<Case>) needs { Pc, std.sys.Env } {
+    let known = Pc.known_names()
+    let all = Pc.connections()
+    for c in mut cases {
+        let ids = program_ids(c.programs)
+        let names: Vec<str> = []
+        let trackers: Vec<str> = []
+        let ports: Vec<str> = []
+        for x in all {
+            if !ids.contains(x.program) { continue }
+            if x.listening {
+                if x.local == "0.0.0.0" || x.local == "::" { add_once(mut ports, "${x.port}") }
+            } else if !is_this_pc(x.remote) {
+                let name = name_of(x.remote, known, c.app.servers)
+                add_once(mut names, name)
+                if has(low(name), TRACKERS) { add_once(mut trackers, name) }
+            }
+        }
+        if !names.is_empty() {
+            let shown = names.clone()
+            shown.truncate(8)
+            c.add("TALKS TO", 5, "${count(names.len(), "open connection")} right now", std.text.join(shown, ", "), "")
+        }
+        if !trackers.is_empty() {
+            c.add("TALKS TO", 8, "An analytics or crash-report service", std.text.join(trackers, ", "), "Look for a telemetry switch in its settings.")
+        }
+        if !ports.is_empty() {
+            c.add("TALKS TO", 10, "Listening for other devices on your network", "Port ${std.text.join(ports, ", ")}", "Your firewall may still block it. Bind it to 127.0.0.1 if you can.")
+        }
+    }
+}
+
+priv fn program_ids(programs: Vec<Program>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for p in programs { out.push(p.id) }
+    out
+}
+
+priv fn is_this_pc(ip: str) -> bool { ip.starts_with("127.") || ip == "::1" || ip == "::" || ip.starts_with("0.0") || ip.starts_with("::ffff:127") }
+
+/// The name Windows looked up for an address. Several names can share one: then pick the app's own.
+priv fn name_of(ip: str, known: Vec<KnownName>, own: str) -> str {
+    let names: Vec<str> = []
+    for k in known { if k.address == ip { add_once(mut names, k.name) } }
+    if names.len() == 1 { return names[0].clone() }
+    for n in names { if has(low(n), own) { return n.clone() } }
+    "$ip (${owner(ip)})"
+}
+
+/// Windows did not remember a name, so say what the address alone can tell.
+pub fn owner(ip: str) -> str {
+    let part: Vec<u64> = []
+    for p in ip.split(".") { part.push(std.num.parse_u64(p) ?? 999) }
+    if part.len() != 4 { return if ip.starts_with("fe80") { "a device on your own network" } else { "name unknown" } }
+    let a = part[0]
+    let b = part[1]
+    if a == 160 && b == 79 && (part[2] == 104 || part[2] == 105) {
+        "Anthropic"
+    } else if a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 169 && b == 254) {
+        "a device on your own network"
+    } else if (a == 104 && b >= 16 && b <= 27) || (a == 172 && b >= 64 && b <= 71) {
+        "behind Cloudflare"
+    } else {
+        "name unknown"
+    }
+}
+
+// ------------------------------------------------------------------ Umber Finch
+
+/// Claude Desktop's hidden device check, December 2026.
+/// File names and log line from github.com/LayoutXML/Umber-Finch-check
+priv fn umber_finch(mut cases: Vec<Case>) -> i64 needs { std.sys.Fs, std.sys.Env } {
+    let found: u64 = 0
+    for d in claude_folders() {
+        if exists("$d\\umber-finch.json") { found = std.num.max(found, 1) }
+        if exists("$d\\umber-finch-2.json") { found = std.num.max(found, 2) }
+        if exists("$d\\umber-finch-3.json") { found = std.num.max(found, 3) }
+        for e in list("$d\\logs") {
+            if found < 2 && e.name.contains(".log") && read("$d\\logs\\${e.name}").contains("[umber-finch] worker forked") { found = 2 }
+        }
+    }
+    for c in mut cases {
+        if c.app.name != "Claude Desktop" { continue }
+        if found > 0 {
+            let how = match found { 1 => "was switched on for you", 2 => "started on this PC", _ => "ran, and its report was accepted" }
+            c.add("SEES", 10 + 5 * found, "Umber Finch, the hidden device check, $how", "Found in the records Claude Desktop saved on this PC.", "Update Claude Desktop. Anthropic removed it in 20.3155.2.")
+        }
+        if !c.here { return -1 }
+    }
+    found.to_i64()
+}
+
+// ------------------------------------------------------------------ browser extensions
+
+priv fn extensions() -> Vec<App> needs { std.sys.Fs, std.sys.Env } {
+    let out: Vec<App> = []
+    for b in browsers() {
+        let data = profile(b)
+        for person in folders(data) {
+            for id in folders("$data\\$person\\Extensions") {
+                for version in folders("$data\\$person\\Extensions\\$id") {
+                    let dir = "$data\\$person\\Extensions\\$id\\$version"
+                    let manifest = settings("$dir\\manifest.json")
+                    let name = extension_name(manifest, dir)
+                    if !is_ai(name) { continue }
+                    let full = "$name in ${b.name}"
+                    let again = false
+                    for a in out { if a.name == full { again = true } }
+                    if !again { out.push(extension(full, b.name, allowed(manifest))) }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn is_ai(name: str) -> bool {
+    if has(name, AI_NAMES) { return true }
+    let word = ""
+    for ch in "$name ".chars() {
+        let u: u32 = ch
+        if (u >= '0' && u <= '9') || (u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z') || u == '_' || u > 127 {
+            word.push_char(ch)
+        } else {
+            if word == "AI" || word == "GPT" { return true }
+            word = ""
+        }
+    }
+    false
+}
+
+/// The name an extension shows. Many keep it in a language file: "__MSG_appName__".
+priv fn extension_name(manifest: str, dir: str) -> str needs { std.sys.Fs } {
+    let m = std.json.Cursor.new(manifest)
+    let name = m.str_or("name", "") ?? ""
+    if !name.starts_with("__MSG_") || !name.ends_with("__") || name.len() < 9 { return name }
+    let key = name[6..name.len() - 2].clone()
+    let language = m.str_or("default_locale", "en") ?? "en"
+    message(settings("$dir\\_locales\\$language\\messages.json"), key) ?? ""
+}
+priv fn message(json: str, key: str) -> str fails { std.json.Bad } {
+    let all = std.json.Cursor.new(json)
+    while all.next_field()? is .Some(f) {
+        if std.text.eq_ignore_ascii_case(f.key_str()?, key) { return f.value.str_or("message", "")? }
+    }
+    ""
+}
+
+/// Everything the extension asked for: permissions, sites, and pages it adds code to.
+pub fn allowed(manifest: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let _ = try add_allowed(std.json.Cursor.new(manifest), mut out)
+    out
+}
+priv fn add_allowed(m: std.json.Cursor, mut out: Vec<str>) fails { std.json.Bad } {
+    for key in ["permissions", "host_permissions"] {
+        if m.opt_field(key)? is .Some(items) { add_texts(items, mut out)? }
+    }
+    if m.opt_field("content_scripts")? is .Some(found) {
+        let scripts = found
+        while scripts.next_elem()? is .Some(x) {
+            let script = x
+            if script.opt_field("matches")? is .Some(sites) { add_texts(sites, mut out)? }
+        }
+    }
+}
+priv fn add_texts(items: std.json.Cursor, mut out: Vec<str>) fails { std.json.Bad } {
+    let rest = items
+    while rest.next_elem()? is .Some(x) { if x.kind()? is .Str { add_once(mut out, x.as_str()?) } }
+}
+
+priv fn extension(name: str, browser: str, can: Vec<str>) -> App {
+    let f: Vec<Finding> = []
+    let add = "$browser > Extensions > Details > Site access: On click."
+    if can.contains("<all_urls>") || can.contains("*://*/*") || can.contains("https://*/*") || can.contains("http://*/*") {
+        f.push(Finding { verb: "SEES", pts: 25, what: "Every page you open", more: "It asked for access to all websites", fix: add })
+    }
+    if can.contains("debugger") {
+        f.push(Finding { verb: "TOUCHES", pts: 20, what: "Can click and type in your tabs", more: "It holds the \"debugger\" permission", fix: "" })
+    }
+    if can.contains("cookies") { f.push(Finding { verb: "SEES", pts: 10, what: "Your login cookies", more: "For the sites it can reach", fix: "" }) }
+    if can.contains("history") { f.push(Finding { verb: "SEES", pts: 10, what: "Your browsing history", more: "", fix: "" }) }
+    if can.contains("tabCapture") || can.contains("desktopCapture") {
+        f.push(Finding { verb: "SEES", pts: 15, what: "Can record a tab or your screen", more: "Browsers show a prompt or a badge when this happens", fix: "" })
+    }
+    scored(name, "$browser extension", move f)
+}

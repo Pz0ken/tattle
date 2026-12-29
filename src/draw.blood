@@ -1,0 +1,126 @@
+/// One screen of characters. Everything is drawn here first, then sent to the terminal as text.
+namespace tattle
+
+pub const PAPER: u32 = 0xffffff
+pub const INK: u32 = 0x0d1a12
+pub const SKIN: u32 = 0x2fc35c
+pub const RED: u32 = 0xe5362a
+pub const IRIS: u32 = 0x138a41
+pub const SOFT: u32 = 0x4f5f55
+pub const DEEP: u32 = 0x12703a
+
+/// One character cell. `letter` is 0 for the right half of a wide character.
+@derive(Copy)
+pub struct Cell { pub letter: u32 = ' ', pub color: u32 = INK, pub paper: u32 = PAPER, pub bold: bool = false }
+pub struct Grid { pub cols: i64, pub rows: i64, pub cells: Vec<Cell> }
+
+pub fn Grid.new(cols: i64, rows: i64) -> Grid {
+    let cells: Vec<Cell> = []
+    for _ in 0..cols * rows { cells.push(Cell {}) }
+    Grid { cols, rows, cells }
+}
+
+pub fn Grid.fill(mut g: Grid, y: i64, from: i64, to: i64, color: u32) {
+    if y < 0 || y >= g.rows { return }
+    for x in std.num.max(from, 0)..std.num.min(to, g.cols) { g.cells[(y * g.cols + x).to_u64()] = Cell { paper: color } }
+}
+
+/// Writes text over what is there and keeps the background.
+pub fn Grid.text(mut g: Grid, x: i64, y: i64, s: str, color: u32, bold: bool) {
+    if y < 0 || y >= g.rows { return }
+    let at = x
+    for ch in s.chars() {
+        let w = std.text.char_width(ch).to_i64()
+        if w == 0 { continue }
+        if at + w > g.cols { return }
+        if at >= 0 {
+            let i = (y * g.cols + at).to_u64()
+            g.cells[i] = Cell { letter: ch, color, paper: g.cells[i].paper, bold }
+            if w == 2 { g.cells[i + 1].letter = 0 }
+        }
+        at += w
+    }
+}
+
+/// The screen as text with colour codes, one string for each row.
+pub fn Grid.lines(g: Grid) -> Vec<str> {
+    let out: Vec<str> = []
+    for y in 0..g.rows {
+        let line = std.bytes.Bytes.with_capacity(512)
+        let color: u32 = 0xff000000
+        let paper: u32 = 0xff000000
+        let bold = false
+        for x in 0..g.cols {
+            let c = g.cells[(y * g.cols + x).to_u64()]
+            if c.letter == 0 { continue }
+            if c.bold != bold {
+                line.push_str(if c.bold { "\x1b[1m" } else { "\x1b[22m" })
+                bold = c.bold
+            }
+            if c.paper != paper {
+                push_color(mut line, "\x1b[48;2;", c.paper)
+                paper = c.paper
+            }
+            if c.color != color && c.letter != ' ' {
+                push_color(mut line, "\x1b[38;2;", c.color)
+                color = c.color
+            }
+            let _ = line.push_scalar(c.letter)
+        }
+        line.push_str("\x1b[0m")
+        out.push(line.to_str() ?? "")
+    }
+    out
+}
+
+priv fn push_color(mut line: std.bytes.Bytes, code: str, c: u32) {
+    line.push_str(code)
+    line.push_u64((c >> 16 & 255).to_u64())
+    line.push_byte(';')
+    line.push_u64((c >> 8 & 255).to_u64())
+    line.push_byte(';')
+    line.push_u64((c & 255).to_u64())
+    line.push_byte('m')
+}
+
+/// How many columns a text takes.
+pub fn width(s: str) -> i64 { std.text.str_width(s).to_i64() }
+
+/// The text, or its start and an ellipsis when it is too wide.
+pub fn cut(s: str, max: i64) -> str {
+    if width(s) <= max { return s.clone() }
+    if max <= 0 { return "" }
+    let out = ""
+    let n: i64 = 0
+    for ch in s.chars() {
+        n += std.text.char_width(ch).to_i64()
+        if n > max - 1 { break }
+        out.push_char(ch)
+    }
+    "${out.trim_end()}\u{2026}"
+}
+
+/// Breaks a text into rows. A word that is too long for a row is split.
+pub fn wrap(s: str, max: i64) -> Vec<str> {
+    let rows: Vec<str> = []
+    let row = ""
+    for word in s.split(" ") {
+        let gap = if row.is_empty() { 0 } else { 1 }
+        if width(row) + gap + width(word) <= max {
+            if gap == 1 { row.push(" ") }
+            row.push(word)
+            continue
+        }
+        if !row.is_empty() { rows.push(row) }
+        row = ""
+        for ch in word.chars() {
+            if width(row) + std.text.char_width(ch).to_i64() > max && !row.is_empty() {
+                rows.push(row)
+                row = ""
+            }
+            row.push_char(ch)
+        }
+    }
+    rows.push(row)
+    rows
+}

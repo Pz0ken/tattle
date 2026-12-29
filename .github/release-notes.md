@@ -1,9 +1,13 @@
-TATTLE now has an app. Same script underneath, still short enough to read.
+TATTLE is now written in [Blood](https://github.com/anomalyco/blood). One small program does everything: it looks, shows the result in your terminal and writes the report.
 
-- **Terminal app.** Eyes on stalks, one for each AI app. Use the arrow keys to see what each one can reach, and `r` to open the full report.
-- **One command** with Node.js 22 or newer and Git: `npx github:Pz0ken/tattle`
-- **`tattle.exe`** if you do not have Node.js. One file, nothing to install.
-- **The script on its own** is in `tattle-script.zip`.
+- **One file under 1 MB.** Nothing to install, no PowerShell script, no Node.js.
+- **Fast.** A scan takes about a second. The first version took ten.
+- **Held to its word.** `package.blood` lists what TATTLE may use. The network is not on the list, so the compiler refuses any code that needs it.
+- **Terminal app.** Use the arrow keys to see what each AI app can reach, and `r` to open the full report.
+
+```powershell
+curl.exe -LO https://github.com/Pz0ken/tattle/releases/latest/download/tattle.exe; .\tattle.exe
+```
 
 `tattle.exe` has no code-signing certificate, so Windows may warn you the first time. It was built on GitHub from this repository. To check that yourself:
 
@@ -11,4 +15,4 @@ TATTLE now has an app. Same script underneath, still short enough to read.
 gh attestation verify tattle.exe --repo Pz0ken/tattle
 ```
 
-The numbers in `SHA256SUMS.txt` should match your downloads too.
+The number in `SHA256SUMS.txt` should match your download too.

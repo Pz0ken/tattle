@@ -4,24 +4,24 @@
 
 <h3>It tells on your AI apps.</h3>
 
-A read-only scanner for the AI apps on your Windows PC.<br>
-One command. No admin rights, no network calls.
+A read-only privacy scanner for the AI apps on your Windows PC.<br>
+One small program, written in <a href="https://github.com/anomalyco/blood">Blood</a>. No admin rights, no network calls.
 
 [![check](https://github.com/Pz0ken/tattle/actions/workflows/check.yml/badge.svg)](https://github.com/Pz0ken/tattle/actions/workflows/check.yml)
 [![release](https://img.shields.io/github/v/release/Pz0ken/tattle?color=2fc35c&labelColor=0d1a12)](https://github.com/Pz0ken/tattle/releases/latest)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-2fc35c?labelColor=0d1a12)](src)
-[![dependencies](https://img.shields.io/badge/runtime_dependencies-0-2fc35c?labelColor=0d1a12)](package.json)
+[![written in Blood](https://img.shields.io/badge/written_in-Blood-e5362a?labelColor=0d1a12)](src)
+[![dependencies](https://img.shields.io/badge/dependencies-0-2fc35c?labelColor=0d1a12)](package.blood)
 [![license](https://img.shields.io/badge/license-MIT-2fc35c?labelColor=0d1a12)](LICENSE)
 
-[Run it](#run-it) · [Check it yourself](#dont-trust-it-check-it) · [What it checks](#what-it-checks) · [Limits](#what-it-cannot-tell-you) · [Contribute](CONTRIBUTING.md)
+[Run it](#run-it) · [Check it yourself](#dont-trust-it-check-it) · [Why Blood](#why-blood) · [What it checks](#what-it-checks) · [Limits](#what-it-cannot-tell-you) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
-```
-npx github:Pz0ken/tattle
+```powershell
+curl.exe -LO https://github.com/Pz0ken/tattle/releases/latest/download/tattle.exe; .\tattle.exe
 ```
 
-![TATTLE in a terminal. One big eye looks around while it works, then eight eyes on stalks grow, one per app.](docs/tattle.gif)
+![TATTLE in a terminal. One big eye looks around for a moment, then eight eyes on stalks grow, one per app.](docs/tattle.gif)
 
 AI apps ask for a lot: your mic, your browser, your files, a place in your startup list. Those permissions are spread over a dozen settings pages and config files. TATTLE reads them all and tells you in one place.
 
@@ -33,51 +33,51 @@ Press `r` for the full report. Each line says what an app can reach, how many po
 
 ## Run it
 
-| | Needs | |
-|---|---|---|
-| **`npx github:Pz0ken/tattle`** | [Node.js](https://nodejs.org) 22 or newer, and Git | The terminal app |
-| **[`tattle.exe`](https://github.com/Pz0ken/tattle/releases/latest/download/tattle.exe)** | Nothing | The same app in one file |
-| **[`tattle-script.zip`](https://github.com/Pz0ken/tattle/releases/latest/download/tattle-script.zip)** | Nothing | Only the script and its report page |
-
-The scan takes about ten seconds.
+Paste the line above into PowerShell, or [download `tattle.exe`](https://github.com/Pz0ken/tattle/releases/latest/download/tattle.exe) and double-click it. It is one file, under 1 MB, with nothing to install. A scan takes about a second.
 
 `tattle.exe` has no code-signing certificate, so Windows may warn you the first time. [GitHub builds it](.github/workflows/release.yml) from this repository and signs a record of that. Check your download with `gh attestation verify tattle.exe --repo Pz0ken/tattle`.
 
-To run the script on its own, unzip it, open PowerShell in that folder and run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tattle.ps1
-```
-
-| App option | |
+| Option | |
 |---|---|
 | `--report` | Skip the terminal app and open the report |
 | `--out <file>` | Save the report to this file |
 | `--no-open` | Save the report, do not open it |
 | `--plain` | Print the result as text |
 | `--json` | Print the raw findings and write nothing |
-| `--script` | Print the PowerShell script it runs, so you can read it |
+| `--demo` | Show made-up results, for screenshots and videos |
 
 ## Don't trust it, check it
 
-You should not run a stranger's script because they said it is safe.
-
-All the looking happens in one file, [`tattle.ps1`](tattle.ps1). It is about 260 lines, with comments. The app only runs that script and draws what it says.
+You should not run a stranger's program because they said it is safe. Start with [`package.blood`](package.blood). It is the whole list of what TATTLE may use, and the compiler holds us to it.
 
 | Promise | How to check |
 |---|---|
-| **No network calls** | The search below prints nothing. The app cannot either: it loads [no network module](test/promises.test.ts) |
-| **Writes one file** | Your report. In the script, search for `WriteAllText`. In the app, it is [`src/page.ts`](src/page.ts) |
+| **No network calls** | `caps` in [`package.blood`](package.blood) has no `.Net`, and `symbols` lists every Windows function we call. Use anything else and the compiler refuses to build. [We try it on every change](tools/promises.ps1) |
+| **Only reads** | Everything it asks Windows is in one file, [`windows.blood`](src/windows.blood). It opens the registry for reading only |
+| **Writes one file** | Your report, in [`report.blood`](src/report.blood) |
 | **The report cannot phone home** | Its `Content-Security-Policy` blocks every network request |
-| **Never opens your chats** | It counts the log files and adds up their size |
-| **You run what you read** | GitHub rebuilds [`dist`](dist) from the source on every change and fails if one byte differs |
+| **Never opens your chats** | It counts the log files and adds up their size. See `logs` in [`look.blood`](src/look.blood) |
 | **Still true today** | [Every change is tested](.github/workflows/check.yml) on a clean Windows machine. If a promise breaks, the build fails |
 
-```powershell
-Select-String .\tattle.ps1 -Pattern 'Invoke-WebRequest|Invoke-RestMethod|WebClient|HttpClient|Sockets|https?://'
-```
+**One thing you will find if you look inside the exe:** four functions from Windows' network library: `closesocket`, `ioctlsocket`, `setsockopt` and `WSAGetLastError`. Blood uses the same code to close files and connections, so they come with it. None of them can open a connection or send anything, and the build fails if a fifth one shows up.
 
 Not comfortable yet? Turn off your Wi-Fi first. Everything except the live connections still works.
+
+## Why Blood
+
+[Blood](https://github.com/anomalyco/blood) is a new programming language, first published in December 2026. As far as we know, this is the first AI privacy scanner written in it.
+
+We picked it because of one idea: a program has to say what it may touch. In `package.blood`, TATTLE says files, settings and the terminal. In the code, each check says what it needs:
+
+```blood
+priv fn no_ask(mut cases: Vec<Case>) needs { std.sys.Fs, std.sys.Env } {
+```
+
+Files and settings, nothing else. You can read that without knowing the language, and the compiler checks that it is true. A tool that tells on other programs should be held to that.
+
+The rest is small: about 1,900 lines, no packages. The older version in PowerShell and TypeScript is [still in the history](https://github.com/Pz0ken/tattle/tree/7b43096), and both gave the same scores on the same PC.
+
+Blood is young, and its makers call it pre-alpha. If something breaks, [tell us](../../issues/new/choose).
 
 ## What it checks
 
@@ -90,7 +90,7 @@ Not comfortable yet? Turn off your Wi-Fi first. Everything except the live conne
 | **Runs** | Running now, running with no window, starting with Windows |
 | **Umber Finch** | Traces of the hidden device check found in Claude Desktop in December 2026 |
 
-**Apps it knows:** Claude Desktop, Claude Code, ChatGPT, Codex, Copilot, Cursor, Windsurf, Antigravity, Gemini CLI, Perplexity, Orca, Ollama, LM Studio, Fireflies, Granola, Otter, and AI extensions in Chrome, Edge, Brave, Vivaldi and Chromium. Missing one? [It is usually one line](CONTRIBUTING.md#add-an-app).
+**Apps it knows:** Claude Desktop, Claude Code, ChatGPT, Codex, Copilot, Cursor, Windsurf, Antigravity, Gemini CLI, Perplexity, Orca, Ollama, LM Studio, Fireflies, Granola, Otter, and AI extensions in Chrome, Edge, Brave, Vivaldi and Chromium. Missing one? [It is one line](CONTRIBUTING.md#add-an-app).
 
 ## What the score means
 
@@ -112,6 +112,6 @@ Windows only for now.
 
 ## Credits
 
-The Umber Finch file names and log line come from [LayoutXML/Umber-Finch-check](https://github.com/LayoutXML/Umber-Finch-check), which goes deeper on that one question. The fonts are [Anybody](https://fonts.google.com/specimen/Anybody) and [Onest](https://fonts.google.com/specimen/Onest), both under the SIL Open Font License.
+TATTLE is written in [Blood](https://github.com/anomalyco/blood), by the people behind opencode. The Umber Finch file names and log line come from [LayoutXML/Umber-Finch-check](https://github.com/LayoutXML/Umber-Finch-check), which goes deeper on that one question. The fonts are [Anybody](https://fonts.google.com/specimen/Anybody) and [Onest](https://fonts.google.com/specimen/Onest), both under the SIL Open Font License.
 
 [MIT licensed](LICENSE). Not affiliated with any company named here.

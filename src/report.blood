@@ -1,0 +1,36 @@
+/// The report page, the plain text, and the one place where TATTLE writes a file.
+namespace tattle
+
+/// The page with your results in it. `<` is written as \u003c, so no name can end the script early.
+pub fn fill(scan: Scan) -> str {
+    let fonts = "@font-face{font-family:Anybody;src:url(data:font/woff2;base64,$ANYBODY) format(\"woff2\");font-weight:100 900;font-stretch:50% 150%}\n@font-face{font-family:Onest;src:url(data:font/woff2;base64,$ONEST) format(\"woff2\");font-weight:100 900}"
+    let data = std.json.encode(scan).replace("<", "\\u003c").replace("\u{2028}", "\\u2028").replace("\u{2029}", "\\u2029")
+    PAGE.replace("/*FONTS*/", fonts).replace("/*DATA*/null", data)
+}
+
+/// Saves the report and returns its full path. Without a path: this folder, or your temp folder if this one is read-only.
+pub fn save(scan: Scan, to: str) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let page = std.bytes.of_str(fill(scan))
+    if !to.is_empty() {
+        std.sys.Fs.write(to, page)?
+        return std.sys.Fs.resolve(to)?
+    }
+    let here = "tattle-report.html"
+    if (try std.sys.Fs.write(here, page)).is_ok() { return std.sys.Fs.resolve(here)? }
+    let temp = "${std.sys.Env.var("TEMP") ?? "."}\\$here"
+    std.sys.Fs.write(temp, page)?
+    temp
+}
+
+priv fn right(s: str, w: u64) -> str { if s.len() >= w { s.clone() } else { right(" $s", w) } }
+
+/// The same answer as text, for pipes, logs and old terminals.
+pub fn plain(scan: Scan) -> str {
+    let out = "${headline(scan)}\n\n"
+    for a in scan.apps {
+        out.push("${right("${a.score}", 3)}  ${a.name} (${a.by})\n")
+        for f in a.findings { out.push("       ${verb_name(f.verb)}: ${f.what}  +${f.pts}\n") }
+    }
+    if !scan.checked.is_empty() { out.push("\nNot found: ${std.text.join(scan.checked, ", ")}\n") }
+    out
+}

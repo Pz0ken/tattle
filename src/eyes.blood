@@ -1,0 +1,145 @@
+/// Draws the eyes on stalks. Each character cell holds two square pixels, one above the other.
+namespace tattle
+
+/// All sizes are in pixels. `foot` is where it stands; `x`, `y` is the middle of the eye.
+/// `open` goes from 0, asleep, to 1, wide open. `look_x`, `look_y` move the pupil.
+@derive(Copy)
+pub struct Eye {
+    pub foot: f64
+    pub x: f64
+    pub y: f64
+    pub r: f64
+    pub stalk: f64
+    pub open: f64
+    pub hot: bool
+    pub look_x: f64 = 0.0
+    pub look_y: f64 = 0.0
+}
+
+/// From this score up, the eyes turn red.
+pub const HOT: u64 = 50
+/// Below this radius an eye is drawn with fewer, whole pixels.
+pub const SMALL: f64 = 8.2
+
+priv const LOGO: [str; 8] = [
+    "######  ####  ###### ###### ##    #####",
+    "###### ###### ###### ###### ##    #####",
+    "  ##   ##  ##   ##     ##   ##    ##   ",
+    "  ##   ##  ##   ##     ##   ##    #### ",
+    "  ##   ######   ##     ##   ##    #### ",
+    "  ##   ######   ##     ##   ##    ##   ",
+    "  ##   ##  ##   ##     ##   ##### #####",
+    "  ##   ##  ##   ##     ##   ##### #####",
+]
+pub const LOGO_WIDTH: i64 = 39
+
+pub fn openness(score: u64) -> f64 { if score == 0 { 0.0 } else if score >= HOT { 1.0 } else { 0.58 + score.to_f64() / 50.0 * 0.36 } }
+
+/// Where the pupil sits when an eye looks at a point.
+pub fn look_at(x: f64, y: f64, r: f64, to_x: f64, to_y: f64) -> (f64, f64) {
+    let d = std.f64.max(1.0, std.f64.hypot(to_x - x, to_y - y))
+    let k = std.f64.min(1.0, d / 12.0) * r * 0.27 / d
+    ((to_x - x) * k, (to_y - y) * k)
+}
+
+/// The colour of an eye at a point `dx`, `dy` from its middle. `d` is the distance.
+priv fn eye_color(e: Eye, dx: f64, dy: f64, d: f64) -> u32 {
+    let small = e.r < SMALL
+    if d > e.r - 1.0 { return INK }
+    if e.open <= 0.0 { return asleep(e, dx, dy) }
+
+    let white = if small { e.r - (if e.r < 5.5 { 1.5 } else { 2.1 }) } else { e.r * 0.77 }
+    if d > white { return SKIN }
+    if !small && d > white - 0.8 { return INK }
+    if e.open < 1.0 {
+        let lid = -white + 2.0 * white * (1.0 - e.open) - dx / white * (dx / white) * white * 0.3
+        if dy < lid - 0.7 { return SKIN }
+        if dy < lid { return INK }
+    }
+    let iris = if e.hot { RED } else { IRIS }
+    let px = dx - e.look_x
+    let py = dy - e.look_y
+    let p = std.f64.hypot(px, py)
+    if small {
+        if std.f64.abs(px) < 1.0 && std.f64.abs(py) < 1.0 { return INK }
+        return if p < (if e.r < 4.5 { 1.7 } else { 2.25 }) { iris } else { PAPER }
+    }
+    if std.f64.hypot(px + e.r * 0.15, py + e.r * 0.17) < e.r * 0.13 { return PAPER }
+    if p < e.r * 0.25 { return INK }
+    if p < e.r * 0.45 { return iris }
+    if e.hot && d > white * 0.66 {
+        // Eight red veins, 45 degrees apart.
+        let turn = (std.f64.atan2(dy, dx) * 57.29578 + 375.0) / 45.0
+        if std.f64.abs((turn - std.f64.floor(turn)) * 45.0 - 22.0) < 5.5 { return RED }
+    }
+    PAPER
+}
+
+/// A closed eye: one curved line with three lashes.
+priv fn asleep(e: Eye, dx: f64, dy: f64) -> u32 {
+    let side = std.f64.abs(dx)
+    if e.r < SMALL {
+        let line = (dy > 0.0 && dy < 1.0 && side < 2.0) || (dy > -1.0 && dy < 0.0 && side > 2.0 && side < 3.0)
+        return if line { INK } else { SKIN }
+    }
+    let u = dx / e.r
+    let curve = e.r * 0.28 * (1.0 - u / 0.58 * (u / 0.58))
+    if std.f64.abs(u) < 0.58 && std.f64.abs(dy - curve) < 0.8 { return INK }
+    if dy > 0.0 && dy < e.r * 0.5 && dy > curve {
+        for k in [-0.34f64, 0.0, 0.34] { if std.f64.abs(u - k * (0.8 + dy / e.r * 1.1)) < 0.55 / e.r { return INK } }
+    }
+    SKIN
+}
+
+/// The colour at one exact point of the picture.
+priv fn color_at(x: f64, y: f64, ground: f64, eyes: [Eye]) -> u32 {
+    for e in eyes {
+        let dx = x - e.x
+        let dy = y - e.y
+        let far = dx * dx + dy * dy
+        if far <= e.r * e.r { return eye_color(e, dx, dy, std.f64.sqrt(far)) }
+    }
+    if y > ground + 1.0 { return SKIN }
+    for e in eyes {
+        let top = e.y + e.r * 0.6
+        if y < top { continue }
+        let up = std.f64.min(1.0, (ground - y) / std.f64.max(1.0, ground - top))
+        let root = std.f64.max(0.0, 1.0 - (ground - y) / (e.stalk * 1.2))
+        let middle = e.foot + (e.x - e.foot) * up * up * (3.0 - 2.0 * up)
+        let half = e.stalk + root * root * e.stalk * 0.9
+        let d = std.f64.abs(x - middle)
+        if d < half - 0.85 { return SKIN }
+        if d < half { return INK }
+    }
+    if y >= ground { INK } else { PAPER }
+}
+
+/// One pixel. Nine points inside it are mixed, which keeps the circles round.
+priv fn pixel(x: i64, y: i64, ground: f64, eyes: [Eye], logo: bool) -> u32 {
+    // The logo stands at column 3, two pixels down.
+    if logo && x >= 3 && x < 3 + LOGO_WIDTH && y >= 2 && y < 10 && LOGO[(y - 2).to_u64()].byte((x - 3).to_u64()) == '#' { return INK }
+    let r: u32 = 0
+    let g: u32 = 0
+    let b: u32 = 0
+    for v in [0.16667f64, 0.5, 0.83333] {
+        for u in [0.16667f64, 0.5, 0.83333] {
+            let c = color_at(x.to_f64() + u, y.to_f64() + v, ground, eyes)
+            r += c >> 16 & 255
+            g += c >> 8 & 255
+            b += c & 255
+        }
+    }
+    ((r + 4) / 9) << 16 | ((g + 4) / 9) << 8 | (b + 4) / 9
+}
+
+/// Paints the picture onto the first rows of the grid.
+pub fn paint(mut g: Grid, rows: i64, ground: f64, eyes: [Eye], logo: bool) {
+    for y in 0..rows {
+        for x in 0..g.cols {
+            let up = pixel(x, y * 2, ground, eyes, logo)
+            let down = pixel(x, y * 2 + 1, ground, eyes, logo)
+            let letter: u32 = if up == down { ' ' } else { 0x2580 }
+            g.cells[(y * g.cols + x).to_u64()] = Cell { letter, color: up, paper: down }
+        }
+    }
+}
