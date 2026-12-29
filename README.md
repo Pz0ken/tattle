@@ -68,7 +68,7 @@ You should not run a stranger's program because they said it is safe. Start with
 | **Writes one file** | Your report, in [`report.blood`](src/report.blood) |
 | **The report cannot phone home** | Its `Content-Security-Policy` blocks every network request |
 | **Never opens your chats** | It counts the log files and adds up their size. See `logs` in [`look.blood`](src/look.blood) |
-| **Still true today** | [Every change is tested](.github/workflows/check.yml) on a clean Windows machine and a clean Mac. If a promise breaks, the build fails |
+| **Still true today** | Every change is tested on a [clean Windows machine](.github/workflows/check.yml) and a [clean Mac](.github/workflows/check-mac.yml). If a promise breaks, the build fails |
 
 ### Check the file you downloaded
 
