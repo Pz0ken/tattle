@@ -44,7 +44,7 @@ function Add-Finding($a, [string]$verb, [int]$pts, [string]$what, [string]$more,
   $a.here = $true
   [void]$a.f.Add([ordered]@{ verb=$verb; pts=$pts; what=$what; more=$more.Replace($H,'~'); fix=$fix })
 }
-function Step($t) { if (-not $Json) { Write-Host "  looking at $t" -ForegroundColor DarkGray } }
+function Step($t) { if ($Json) { [Console]::Error.WriteLine("looking at $t") } else { Write-Host "  looking at $t" -ForegroundColor DarkGray } }
 function Size($b) { if ($b -ge 1GB) { '{0:n1} GB' -f ($b/1GB) } elseif ($b -ge 1MB) { '{0:n0} MB' -f ($b/1MB) } else { '{0:n0} KB' -f ($b/1KB) } }
 function When($ft) { if ([int64]$ft -gt 0) { [DateTime]::FromFileTime([int64]$ft).ToString('d MMM yyyy, HH:mm', [Globalization.CultureInfo]::InvariantCulture) } }
 function Plural($n, $w) { if ($n -eq 1) { "1 $w" } else { "$n ${w}s" } }
@@ -257,6 +257,7 @@ foreach ($a in $found) {
   Write-Host $a.name
 }
 $page = Join-Path $PSScriptRoot 'report.html'
+if (-not (Test-Path $page)) { $page = Join-Path $PSScriptRoot 'dist\report.html' }   # where it sits in the repository
 if (-not (Test-Path $page)) { Write-Host "`n  report.html is missing. Keep it next to tattle.ps1.`n"; return }
 if (-not $Out) { $Out = Join-Path $PSScriptRoot 'tattle-report.html' }
 [IO.File]::WriteAllText($Out, [IO.File]::ReadAllText($page).Replace('/*DATA*/null', $jsonText))

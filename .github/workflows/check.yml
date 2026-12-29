@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  promises:
+  script:
+    name: The script keeps its promises
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -28,11 +29,6 @@ jobs:
           $writes = @(Select-String .\tattle.ps1 -Pattern 'WriteAll|Out-File|Set-Content|Add-Content|New-Item|Set-ItemProperty|Remove-|Stop-Process')
           if ($writes.Count -ne 1) { $writes; throw "Expected 1 write, found $($writes.Count)." }
 
-      - name: The report blocks the network
-        shell: powershell
-        run: |
-          if (-not (Select-String -Path .\report.html -SimpleMatch -Pattern "default-src 'none'")) { throw 'Content-Security-Policy is missing.' }
-
       - name: It runs and returns valid findings
         shell: powershell
         run: |
@@ -46,4 +42,29 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File .\tattle.ps1 -NoOpen
           $r = Get-Item .\tattle-report.html
-          if ($r.Length -le (Get-Item .\report.html).Length) { throw 'The report has no data in it.' }
+          if ($r.Length -le (Get-Item .\dist\report.html).Length) { throw 'The report has no data in it.' }
+
+  app:
+    name: The app keeps its promises
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: What you run is what the source builds
+        run: git diff --exit-code -- dist
+      - run: npm test
+
+  oldest-node:
+    name: It runs on the oldest Node.js we support
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node dist/tattle.cjs --plain

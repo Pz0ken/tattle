@@ -5,57 +5,72 @@
 <h3>It tells on your AI apps.</h3>
 
 A read-only scanner for the AI apps on your Windows PC.<br>
-One script. No install, no admin rights, no network calls.
+One command. No admin rights, no network calls.
 
 [![check](https://github.com/Pz0ken/tattle/actions/workflows/check.yml/badge.svg)](https://github.com/Pz0ken/tattle/actions/workflows/check.yml)
 [![release](https://img.shields.io/github/v/release/Pz0ken/tattle?color=2fc35c&labelColor=0d1a12)](https://github.com/Pz0ken/tattle/releases/latest)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-2fc35c?labelColor=0d1a12)](src)
+[![dependencies](https://img.shields.io/badge/runtime_dependencies-0-2fc35c?labelColor=0d1a12)](package.json)
 [![license](https://img.shields.io/badge/license-MIT-2fc35c?labelColor=0d1a12)](LICENSE)
-[![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-2fc35c?labelColor=0d1a12)](tattle.ps1)
 
 [Run it](#run-it) · [Check it yourself](#dont-trust-it-check-it) · [What it checks](#what-it-checks) · [Limits](#what-it-cannot-tell-you) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
----
+```
+npx github:Pz0ken/tattle
+```
 
-AI apps ask for a lot: your mic, your browser, your files, a place in your startup list. Those permissions are spread over a dozen settings pages and config files. TATTLE reads them all and tells you on one page.
+![TATTLE in a terminal. One big eye looks around while it works, then eight eyes on stalks grow, one per app.](docs/tattle.gif)
 
-![The report page. The eyes follow your cursor.](docs/tattle.gif)
+AI apps ask for a lot: your mic, your browser, your files, a place in your startup list. Those permissions are spread over a dozen settings pages and config files. TATTLE reads them all and tells you in one place.
 
-Each line says what an app can reach, how many points that costs, and how to turn it off.
+Press `r` for the full report. Each line says what an app can reach, how many points that costs and, where Windows or the app lets you, how to turn it off.
 
-![Details for one app](docs/details.png)
+![Details for one app in the report](docs/details.png)
 
 <sub>Pictures show sample data, not a real PC.</sub>
 
 ## Run it
 
-1. Download the ZIP from the [latest release](https://github.com/Pz0ken/tattle/releases/latest) and unzip it.
-2. Read [`tattle.ps1`](tattle.ps1). It is about 260 lines, with comments. [`report.html`](report.html) is the page your results go into.
-3. Open PowerShell in that folder and run:
+| | Needs | |
+|---|---|---|
+| **`npx github:Pz0ken/tattle`** | [Node.js](https://nodejs.org) 22 or newer, and Git | The terminal app |
+| **[`tattle.exe`](https://github.com/Pz0ken/tattle/releases/latest/download/tattle.exe)** | Nothing | The same app in one file |
+| **[`tattle-script.zip`](https://github.com/Pz0ken/tattle/releases/latest/download/tattle-script.zip)** | Nothing | Only the script and its report page |
+
+The scan takes about ten seconds.
+
+`tattle.exe` has no code-signing certificate, so Windows may warn you the first time. [GitHub builds it](.github/workflows/release.yml) from this repository and signs a record of that. Check your download with `gh attestation verify tattle.exe --repo Pz0ken/tattle`.
+
+To run the script on its own, unzip it, open PowerShell in that folder and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tattle.ps1
 ```
 
-It takes about ten seconds and opens a report in your browser.
-
-| Option | |
+| App option | |
 |---|---|
-| `-Json` | Print the raw findings and write nothing |
-| `-NoOpen` | Write the report without opening it |
-| `-Out <path>` | Save the report somewhere else. Keep the `fonts` folder next to it |
+| `--report` | Skip the terminal app and open the report |
+| `--out <file>` | Save the report to this file |
+| `--no-open` | Save the report, do not open it |
+| `--plain` | Print the result as text |
+| `--json` | Print the raw findings and write nothing |
+| `--script` | Print the PowerShell script it runs, so you can read it |
 
 ## Don't trust it, check it
 
 You should not run a stranger's script because they said it is safe.
 
+All the looking happens in one file, [`tattle.ps1`](tattle.ps1). It is about 260 lines, with comments. The app only runs that script and draws what it says.
+
 | Promise | How to check |
 |---|---|
-| **No network calls** | The search below prints nothing |
-| **Writes one file** | Search the script for `WriteAllText`. There is one, for `tattle-report.html` |
+| **No network calls** | The search below prints nothing. The app cannot either: it loads [no network module](test/promises.test.ts) |
+| **Writes one file** | Your report. In the script, search for `WriteAllText`. In the app, it is [`src/page.ts`](src/page.ts) |
 | **The report cannot phone home** | Its `Content-Security-Policy` blocks every network request |
 | **Never opens your chats** | It counts the log files and adds up their size |
+| **You run what you read** | GitHub rebuilds [`dist`](dist) from the source on every change and fails if one byte differs |
 | **Still true today** | [Every change is tested](.github/workflows/check.yml) on a clean Windows machine. If a promise breaks, the build fails |
 
 ```powershell

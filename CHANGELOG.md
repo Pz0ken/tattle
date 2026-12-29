@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- A terminal app, written in TypeScript with no runtime dependencies: `npx github:Pz0ken/tattle`
+- `tattle.exe`, the same app in one file, built and signed for on GitHub
+- The report is now one file with its fonts inside
+- `tattle.ps1` reports its progress to the app. Nothing it checks has changed
+
 ## 1.0.0
 
 First release, for Windows.
